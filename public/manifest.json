@@ -1,0 +1,41 @@
+{
+  "id": "/",
+  "name": "مفيش هروب",
+  "short_name": "مفيش هروب",
+  "description": "لعبة مفيش هروب باللهجة المصرية — جاوب بصراحة.. أو استحمل العقاب. العب أوفلاين مع أصحابك على موبايل واحد أو أونلاين بالشات والكاميرا.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "dir": "rtl",
+  "lang": "ar",
+  "background_color": "#0f061c",
+  "theme_color": "#140926",
+  "categories": ["games", "entertainment", "social"],
+  "icons": [
+    {
+      "src": "/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-maskable-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/pwa-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
