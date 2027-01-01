@@ -1,6 +1,7 @@
 import React from 'react';
-import { ArrowRight, Settings, ShieldCheck, Volume2, VolumeX, Smartphone, X, Ban, ShieldAlert, Trophy, Star, LogOut, ChevronLeft, Users } from 'lucide-react';
+import { ArrowRight, Settings, ShieldCheck, Volume2, VolumeX, Smartphone, X, Ban, ShieldAlert, Trophy, Star, LogOut, ChevronLeft, Users, Clock, UserPlus, Gamepad2, Sparkles } from 'lucide-react';
 import { getInitial } from '../utils/feedback';
+import { FriendRequest, GameInvite } from '../types';
 
 export function GoldenCoinBadge({
   size = 'sm',
@@ -244,6 +245,111 @@ export function ToastBanner({
         >
           <X className="w-4 h-4" />
         </button>
+      </div>
+    </div>
+  );
+}
+
+export type IncomingSocialAlert =
+  | { kind: 'friend_request'; request: FriendRequest }
+  | { kind: 'game_invite'; invite: GameInvite };
+
+export function IncomingSocialNotification({
+  alert,
+  onAccept,
+  onReject,
+  onSnooze,
+  onClose,
+}: {
+  alert: IncomingSocialAlert | null;
+  onAccept: () => void;
+  onReject: () => void;
+  onSnooze: () => void;
+  onClose: () => void;
+}) {
+  if (!alert) return null;
+
+  const isFriendReq = alert.kind === 'friend_request';
+  const fromName = isFriendReq ? alert.request.fromName : alert.invite.fromName;
+  const fromColor = (isFriendReq ? alert.request.fromColor : alert.invite.fromColor) || '#4EA8DE';
+  const fromPhoto = isFriendReq ? alert.request.fromPhoto : undefined;
+  const fromCoin =
+    (isFriendReq ? alert.request.fromCoin : alert.invite.fromCoin) ||
+    ((isFriendReq ? alert.request.fromBadge : alert.invite.fromBadge) ? 'gold' : 'none');
+
+  const title = isFriendReq ? 'طلب صداقة جديد' : 'دعوة لعب جديدة';
+  const subtitle = isFriendReq
+    ? `${fromName} بعتلك طلب صداقة`
+    : `${fromName} بعتلك دعوة للعب (${alert.invite.mode === 'video' ? 'كاميرا' : 'شات'})`;
+
+  return (
+    <div
+      className="fixed top-4 left-1/2 -translate-x-1/2 z-[96] w-[calc(100%-1.5rem)] max-w-md pointer-events-auto animate-screen-enter"
+      role="alert"
+      aria-live="assertive"
+    >
+      <div className="rounded-3xl bg-[#1C0F36]/96 border border-[#FF3D81]/55 shadow-[0_18px_50px_-10px_rgba(255,61,129,0.5)] backdrop-blur-xl p-3.5">
+        <div className="flex items-start gap-3">
+          <div className="relative shrink-0">
+            <PlayerAvatar
+              name={fromName}
+              color={fromColor}
+              photoUrl={fromPhoto}
+              size="sm"
+              coin={fromCoin}
+            />
+            <span
+              className={`absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full flex items-center justify-center border border-[#1C0F36] ${
+                isFriendReq ? 'bg-[#8B5CF6]' : 'bg-[#FF3D81]'
+              }`}
+            >
+              {isFriendReq ? (
+                <UserPlus className="w-2.5 h-2.5 text-white" />
+              ) : (
+                <Gamepad2 className="w-2.5 h-2.5 text-white" />
+              )}
+            </span>
+          </div>
+
+          <div className="min-w-0 flex-1 text-right">
+            <p className="text-[11px] font-extrabold text-[#FF85B3] leading-tight">{title}</p>
+            <p className="text-sm font-black text-white truncate mt-0.5">{subtitle}</p>
+          </div>
+
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="إغلاق الإشعار"
+            className="w-7 h-7 rounded-full bg-white/8 flex items-center justify-center text-white/65 hover:text-white hover:bg-white/15 shrink-0 transition"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+
+        <div className="grid grid-cols-3 gap-2 mt-3">
+          <button
+            type="button"
+            onClick={onAccept}
+            className="h-9 rounded-full bg-emerald-500/24 border border-emerald-400/45 text-emerald-200 text-xs font-extrabold hover:bg-emerald-500/34 transition active:scale-95"
+          >
+            قبول
+          </button>
+          <button
+            type="button"
+            onClick={onReject}
+            className="h-9 rounded-full bg-rose-500/22 border border-rose-400/40 text-rose-200 text-xs font-extrabold hover:bg-rose-500/32 transition active:scale-95"
+          >
+            رفض
+          </button>
+          <button
+            type="button"
+            onClick={onSnooze}
+            className="h-9 rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-200 text-xs font-extrabold hover:bg-amber-500/30 transition active:scale-95 flex items-center justify-center gap-1"
+          >
+            <Clock className="w-3 h-3 shrink-0" />
+            <span>كتم 5 د</span>
+          </button>
+        </div>
       </div>
     </div>
   );
@@ -526,6 +632,8 @@ export function SettingsDrawer({
   onToggleMuted,
   vibrationEnabled,
   onToggleVibration,
+  seasonalEffectsEnabled = true,
+  onToggleSeasonalEffects,
   isAdmin,
   onOpenAdmin,
   onOpenModerationPreview,
@@ -538,6 +646,8 @@ export function SettingsDrawer({
   onToggleMuted: () => void;
   vibrationEnabled: boolean;
   onToggleVibration: () => void;
+  seasonalEffectsEnabled?: boolean;
+  onToggleSeasonalEffects?: () => void;
   isAdmin: boolean;
   onOpenAdmin: () => void;
   onOpenModerationPreview: (target: 'suspended' | 'banned') => void;
@@ -649,6 +759,35 @@ export function SettingsDrawer({
                 </div>
                 <SwitchToggle checked={vibrationEnabled} />
               </button>
+
+              {onToggleSeasonalEffects && (
+                <button
+                  type="button"
+                  onClick={onToggleSeasonalEffects}
+                  role="switch"
+                  aria-checked={seasonalEffectsEnabled}
+                  className="w-full flex items-center justify-between gap-3 px-4 py-3.5 hover:bg-white/5 transition"
+                >
+                  <div className="flex items-center gap-3">
+                    <div
+                      className={`w-10 h-10 rounded-2xl flex items-center justify-center border transition ${
+                        seasonalEffectsEnabled
+                          ? 'bg-amber-500/20 border-amber-400/40 text-amber-200'
+                          : 'bg-white/6 border-white/10 text-white/45'
+                      }`}
+                    >
+                      <Sparkles className="w-5 h-5" />
+                    </div>
+                    <div className="text-right">
+                      <p className="font-extrabold text-sm text-white">الأجواء والمؤثرات الموسمية</p>
+                      <p className="text-[11px] text-white/50">
+                        {seasonalEffectsEnabled ? 'زينة وصواريخ وصوت المناسبات' : 'متوقفة حالياً'}
+                      </p>
+                    </div>
+                  </div>
+                  <SwitchToggle checked={seasonalEffectsEnabled} />
+                </button>
+              )}
             </div>
           </div>
 
@@ -703,8 +842,8 @@ export function SettingsDrawer({
 
           {/* Offline Bank Pill */}
           <div className="px-4 py-3 rounded-2xl bg-white/[0.035] border border-white/8 flex items-center justify-between text-xs text-white/60">
-            <span>أسئلة أوفلاين محفوظة بدون نت</span>
-            <span className="font-black text-white tabular-nums">330+ بطاقة</span>
+            <span>أسئلة وعقوبات أوفلاين بدون نت</span>
+            <span className="font-black text-white tabular-nums">2000+ سؤال • 2000+ عقاب</span>
           </div>
 
           {/* Admin Section (Admin Only) */}

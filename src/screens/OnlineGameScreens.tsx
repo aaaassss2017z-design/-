@@ -15,6 +15,9 @@ import {
   Loader2,
   MessageSquare,
   Copy,
+  FastForward,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import {
   LEVEL_META,
@@ -27,6 +30,8 @@ import { AppHeader, PlayerAvatar, ReputationCoinBadge } from '../components/Shar
 import { getReputationCoin } from '../utils/feedback';
 import { formatTimer } from '../utils/feedback';
 import { moderateVideoFrame } from '../services/cardGenerator';
+import { useWebRTCPeers } from '../hooks/useWebRTC';
+import { PingBadge } from '../components/PingBadge';
 
 export function RoomLobbyScreen({
   room,
@@ -254,6 +259,8 @@ export function OnlineChatScreen({
   onSendMessage,
   onAnswered,
   onTakeDare,
+  onSkip,
+  onDareDone,
   onSwitchToVideo,
   onOpenReport,
   onQuit,
@@ -269,6 +276,8 @@ export function OnlineChatScreen({
   onSendMessage: (text: string) => Promise<void>;
   onAnswered: () => Promise<void>;
   onTakeDare: () => Promise<void>;
+  onSkip?: () => Promise<void>;
+  onDareDone?: () => Promise<void>;
   onSwitchToVideo: () => void;
   onOpenReport: () => void;
   onQuit: () => void | Promise<void>;
@@ -278,6 +287,9 @@ export function OnlineChatScreen({
   const [input, setInput] = React.useState('');
   const bottomRef = React.useRef<HTMLDivElement>(null);
   const currentPlayer = players.find((p) => p.uid === room.currentTurnUid);
+  const myPlayer = players.find((p) => p.uid === myUid);
+  const isMyTurn = room.currentTurnUid === myUid;
+  const isDareCard = room.currentCardType === 'dare';
 
   React.useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -300,13 +312,29 @@ export function OnlineChatScreen({
       />
 
       <div className="flex-1 flex flex-col px-4 pb-4 max-w-md w-full mx-auto min-h-0">
-        {/* Pinned Question Card matching screenshot 8 */}
-        <div className="card-glass rounded-3xl p-4 mb-3 border border-[#8B5CF6]/40 text-center shrink-0">
+        {/* Pinned Question / Dare Card matching Mohamed vs Ahmed Turn UX */}
+        <div
+          className={`card-glass rounded-3xl p-4 mb-3 border text-center shrink-0 ${
+            isDareCard ? 'border-[#FF3D81]/65 bg-[#FF3D81]/10' : 'border-[#8B5CF6]/40'
+          }`}
+        >
           <div className="flex items-center justify-center gap-2 mb-1.5">
-            <span className="text-[11px] font-bold text-[#FF7AB0] bg-[#FF3D81]/15 px-2.5 py-0.5 rounded-full">
-              {room.currentCardType === 'dare'
-                ? `عقاب لـ ${currentPlayer?.displayName || 'اللاعب'}`
-                : `سؤال لـ ${currentPlayer?.displayName || 'اللاعب'}`}
+            <span
+              className={`text-[11px] font-black px-2.5 py-0.5 rounded-full ${
+                isDareCard
+                  ? 'bg-[#FF3D81]/25 text-[#FF9BC0]'
+                  : isMyTurn
+                    ? 'bg-emerald-500/20 text-emerald-300'
+                    : 'bg-white/10 text-white/80'
+              }`}
+            >
+              {isDareCard
+                ? isMyTurn
+                  ? 'عقابك دلوقتي — نفّذه!'
+                  : `${currentPlayer?.displayName || 'اللاعب'} اختار العقاب!`
+                : isMyTurn
+                  ? 'دورك دلوقتي!'
+                  : `السؤال على ${currentPlayer?.displayName || 'اللاعب'}`}
             </span>
           </div>
           {loadingCard ? (
@@ -388,35 +416,68 @@ export function OnlineChatScreen({
           </button>
         </form>
 
-        {/* Bottom Dock */}
-        <div className="grid grid-cols-4 gap-2 pt-2.5 shrink-0">
+        {/* Turn Action Controls: Active Player ONLY; Observer sees question/dare read-only! */}
+        {isMyTurn && (
+          <div className="pt-2.5 shrink-0 space-y-2">
+            {isDareCard ? (
+              <button
+                type="button"
+                disabled={loadingCard}
+                onClick={onDareDone || onAnswered}
+                className="w-full h-11 rounded-2xl btn-gradient-primary text-white text-sm font-black flex items-center justify-center gap-1.5 active:scale-[0.98] disabled:opacity-50"
+              >
+                <Check className="w-4 h-4 stroke-[3]" />
+                <span>تم تنفيذ العقاب</span>
+              </button>
+            ) : (
+              <div className={`grid gap-2 ${!myPlayer?.skipUsed && onSkip ? 'grid-cols-3' : 'grid-cols-2'}`}>
+                <button
+                  type="button"
+                  disabled={loadingCard}
+                  onClick={onAnswered}
+                  className="h-10 rounded-xl bg-emerald-500/20 text-emerald-300 text-xs font-extrabold hover:bg-emerald-500/30 flex items-center justify-center gap-1 disabled:opacity-45"
+                >
+                  <Check className="w-3.5 h-3.5" />
+                  <span>جاوبت</span>
+                </button>
+                {!myPlayer?.skipUsed && onSkip && (
+                  <button
+                    type="button"
+                    disabled={loadingCard}
+                    onClick={onSkip}
+                    className="h-10 rounded-xl card-glass border border-amber-300/35 text-xs font-extrabold text-amber-200 hover:bg-amber-500/15 flex items-center justify-center gap-1 disabled:opacity-45"
+                  >
+                    <FastForward className="w-3.5 h-3.5" />
+                    <span>اتخطى</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={loadingCard}
+                  onClick={onTakeDare}
+                  className="h-10 rounded-xl card-glass border border-[#FF3D81]/35 text-xs font-extrabold text-[#FF85B3] hover:bg-[#FF3D81]/15 disabled:opacity-45"
+                >
+                  هات عقاب
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Utility Dock */}
+        <div className="grid grid-cols-2 gap-2 pt-2 shrink-0">
           <button
             type="button"
             onClick={onSwitchToVideo}
-            className="h-10 rounded-xl card-glass text-xs font-bold text-white/90 hover:bg-white/10 flex items-center justify-center gap-1"
+            className="h-10 rounded-xl card-glass text-xs font-bold text-white/90 hover:bg-white/10 flex items-center justify-center gap-1.5"
           >
             <Video className="w-3.5 h-3.5 text-[#8B5CF6]" />
-            <span>الكاميرا</span>
-          </button>
-          <button
-            type="button"
-            onClick={onAnswered}
-            className="h-10 rounded-xl bg-emerald-500/20 text-emerald-300 text-xs font-extrabold hover:bg-emerald-500/30 flex items-center justify-center gap-1"
-          >
-            <Check className="w-3.5 h-3.5" />
-            <span>جاوبت</span>
-          </button>
-          <button
-            type="button"
-            onClick={onTakeDare}
-            className="h-10 rounded-xl card-glass border border-[#FF3D81]/35 text-xs font-bold text-[#FF85B3] hover:bg-[#FF3D81]/15"
-          >
-            هات عقاب
+            <span>افتح الكاميرا</span>
           </button>
           <button
             type="button"
             onClick={onOpenReport}
-            className="h-10 rounded-xl bg-rose-500/20 text-rose-300 text-xs font-extrabold hover:bg-rose-500/30 flex items-center justify-center gap-1"
+            className="h-10 rounded-xl bg-rose-500/20 text-rose-300 text-xs font-extrabold hover:bg-rose-500/30 flex items-center justify-center gap-1.5"
           >
             <Flag className="w-3.5 h-3.5" />
             <span>إبلاغ</span>
@@ -434,6 +495,8 @@ export function OnlineVideoScreen({
   loadingCard,
   onAnswered,
   onTakeDare,
+  onSkip,
+  onDareDone,
   onOpenReport,
   onQuit,
   onSafetyIncident,
@@ -446,6 +509,8 @@ export function OnlineVideoScreen({
   loadingCard: boolean;
   onAnswered: () => Promise<void>;
   onTakeDare: () => Promise<void>;
+  onSkip?: () => Promise<void>;
+  onDareDone?: () => Promise<void>;
   onOpenReport: () => void;
   onQuit: () => void | Promise<void>;
   onSafetyIncident: (verdict: string, reasonAr: string) => void;
@@ -454,6 +519,8 @@ export function OnlineVideoScreen({
 }) {
   const [micOn, setMicOn] = React.useState(true);
   const [camOn, setCamOn] = React.useState(true);
+  const [streamVersion, setStreamVersion] = React.useState(0);
+  const [mutedPeerUids, setMutedPeerUids] = React.useState<Set<string>>(() => new Set());
   const [mediaHint, setMediaHint] = React.useState<string | null>(null);
   const [elapsedSec, setElapsedSec] = React.useState(0);
   const [revealedUids, setRevealedUids] = React.useState<Set<string>>(() => new Set([myUid]));
@@ -469,6 +536,54 @@ export function OnlineVideoScreen({
   onToggleMediaRef.current = onToggleMedia;
 
   const currentPlayer = players.find((p) => p.uid === room.currentTurnUid);
+  const myPlayer = players.find((p) => p.uid === myUid);
+  const isMyTurn = room.currentTurnUid === myUid;
+  const isDareCard = room.currentCardType === 'dare';
+
+  const peerUids = React.useMemo(
+    () => players.filter((p) => p.uid !== myUid).map((p) => p.uid),
+    [players, myUid],
+  );
+
+  const { remoteStreams, peerPings } = useWebRTCPeers({
+    roomId: room.roomId,
+    myUid,
+    peerUids,
+    localStreamRef,
+    streamVersion,
+    enabled: Boolean(room.roomId),
+  });
+
+  const [myPingMs, setMyPingMs] = React.useState<number | null>(null);
+  React.useEffect(() => {
+    let active = true;
+    const measure = async () => {
+      const t0 = performance.now();
+      try {
+        const res = await fetch('/api/ping', { cache: 'no-store' });
+        if (res.ok && active) {
+          setMyPingMs(Math.max(1, Math.round(performance.now() - t0)));
+        }
+      } catch {
+        // Ignore transient network error
+      }
+    };
+    measure();
+    const id = window.setInterval(measure, 3000);
+    return () => {
+      active = false;
+      window.clearInterval(id);
+    };
+  }, []);
+
+  const toggleMutePeer = (peerUid: string) => {
+    setMutedPeerUids((prev) => {
+      const next = new Set(prev);
+      if (next.has(peerUid)) next.delete(peerUid);
+      else next.add(peerUid);
+      return next;
+    });
+  };
 
   const attachLocalStream = React.useCallback(() => {
     const videoEl = localVideoRef.current;
@@ -503,15 +618,22 @@ export function OnlineVideoScreen({
       }
 
       const constraintsVideo: MediaTrackConstraints = {
-        width: { ideal: 480 },
-        height: { ideal: 640 },
+        width: { ideal: 360, max: 480 },
+        height: { ideal: 480, max: 640 },
+        frameRate: { ideal: 24, max: 30 },
         facingMode: 'user',
+      };
+
+      const constraintsAudio: MediaTrackConstraints = {
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
       };
 
       try {
         const stream = await navigator.mediaDevices.getUserMedia({
           video: constraintsVideo,
-          audio: true,
+          audio: constraintsAudio,
         });
         if (!mountedRef.current) {
           stream.getTracks().forEach((t) => t.stop());
@@ -520,6 +642,7 @@ export function OnlineVideoScreen({
         localStreamRef.current = stream;
         setCamOn(stream.getVideoTracks().length > 0);
         setMicOn(stream.getAudioTracks().length > 0);
+        setStreamVersion((v) => v + 1);
         setMediaHint(null);
         onToggleMediaRef.current?.(
           stream.getVideoTracks().length > 0,
@@ -565,6 +688,7 @@ export function OnlineVideoScreen({
         localStreamRef.current = combined.getTracks().length > 0 ? combined : null;
         setCamOn(gotVideo);
         setMicOn(gotAudio);
+        setStreamVersion((v) => v + 1);
         onToggleMediaRef.current?.(gotVideo, gotAudio);
 
         if (!gotVideo && !gotAudio) {
@@ -639,6 +763,7 @@ export function OnlineVideoScreen({
             .forEach((t) => localStreamRef.current?.removeTrack(t));
           audioStream.getAudioTracks().forEach((t) => localStreamRef.current?.addTrack(t));
           setMicOn(true);
+          setStreamVersion((v) => v + 1);
           setMediaHint(null);
           onToggleMediaRef.current?.(camOn, true);
         }
@@ -669,6 +794,7 @@ export function OnlineVideoScreen({
           localVideoRef.current.srcObject = null;
         }
         setCamOn(false);
+        setStreamVersion((v) => v + 1);
         setMediaHint(null);
         onToggleMediaRef.current?.(false, micOn);
       } else {
@@ -677,7 +803,12 @@ export function OnlineVideoScreen({
           return;
         }
         const videoStream = await navigator.mediaDevices.getUserMedia({
-          video: { width: { ideal: 480 }, height: { ideal: 640 }, facingMode: 'user' },
+          video: {
+            width: { ideal: 360, max: 480 },
+            height: { ideal: 480, max: 640 },
+            frameRate: { ideal: 24, max: 30 },
+            facingMode: 'user',
+          },
         });
         if (!mountedRef.current) {
           videoStream.getTracks().forEach((t) => t.stop());
@@ -692,6 +823,7 @@ export function OnlineVideoScreen({
         });
         videoStream.getVideoTracks().forEach((t) => localStreamRef.current?.addTrack(t));
         setCamOn(true);
+        setStreamVersion((v) => v + 1);
         setMediaHint(null);
         onToggleMediaRef.current?.(true, micOn);
         window.requestAnimationFrame(() => attachLocalStream());
@@ -813,6 +945,11 @@ export function OnlineVideoScreen({
               }`}
               style={{ background: tileColors[idx % tileColors.length] }}
             >
+              {/* Top-right compact live ping badge */}
+              <div className="absolute top-2 right-2 z-20">
+                <PingBadge pingMs={isMe ? myPingMs : peerPings[p.uid]} />
+              </div>
+
               {/* Top-left live media status indicators */}
               {(isMe ? !micOn || !camOn : p.micEnabled === false || p.cameraEnabled === false) && (
                 <div className="absolute top-2 left-2 z-20 flex items-center gap-1">
@@ -843,6 +980,20 @@ export function OnlineVideoScreen({
                   muted
                   className="absolute inset-0 w-full h-full object-cover scale-x-[-1]"
                 />
+              ) : !isMe && remoteStreams[p.uid] && p.cameraEnabled !== false && remoteStreams[p.uid].getVideoTracks().some((t) => t.readyState === 'live' && t.enabled) ? (
+                <video
+                  autoPlay
+                  playsInline
+                  muted={mutedPeerUids.has(p.uid)}
+                  ref={(el) => {
+                    const stream = remoteStreams[p.uid];
+                    if (el && stream && el.srcObject !== stream) {
+                      el.srcObject = stream;
+                      el.play().catch(() => {});
+                    }
+                  }}
+                  className={`absolute inset-0 w-full h-full object-cover transition ${!isRevealed ? 'blur-xl opacity-65' : ''}`}
+                />
               ) : (
                 <div className={`flex flex-col items-center justify-center gap-1.5 transition ${!isRevealed ? 'blur-md opacity-70 scale-105' : ''}`}>
                   <PlayerAvatar
@@ -858,6 +1009,22 @@ export function OnlineVideoScreen({
                     </span>
                   )}
                 </div>
+              )}
+
+              {/* Keep remote peer audio active even when peer turns camera off */}
+              {!isMe && remoteStreams[p.uid] && (p.cameraEnabled === false || !remoteStreams[p.uid].getVideoTracks().some((t) => t.readyState === 'live' && t.enabled)) && (
+                <audio
+                  autoPlay
+                  playsInline
+                  muted={mutedPeerUids.has(p.uid)}
+                  ref={(el) => {
+                    const stream = remoteStreams[p.uid];
+                    if (el && stream && el.srcObject !== stream) {
+                      el.srcObject = stream;
+                      el.play().catch(() => {});
+                    }
+                  }}
+                />
               )}
 
               {/* Scrim & Player Label */}
@@ -882,14 +1049,33 @@ export function OnlineVideoScreen({
                   <ReputationCoinBadge coin={getReputationCoin(p)} size="xs" />
                 </div>
                 {!isMe && (
-                  <button
-                    type="button"
-                    onClick={() => toggleReveal(p.uid)}
-                    className="px-2 py-0.5 rounded-full bg-black/60 hover:bg-black/80 text-[10px] font-bold text-white flex items-center gap-1"
-                  >
-                    {isRevealed ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
-                    <span>{isRevealed ? 'تغبيش' : 'إظهار'}</span>
-                  </button>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleMutePeer(p.uid);
+                      }}
+                      aria-label={mutedPeerUids.has(p.uid) ? 'إلغاء كتم اللاعب' : 'كتم اللاعب عندك'}
+                      className={`w-6 h-6 rounded-full flex items-center justify-center text-white ${
+                        mutedPeerUids.has(p.uid) ? 'bg-rose-600/90' : 'bg-black/60 hover:bg-black/80'
+                      }`}
+                    >
+                      {mutedPeerUids.has(p.uid) ? (
+                        <VolumeX className="w-3 h-3" />
+                      ) : (
+                        <Volume2 className="w-3 h-3" />
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => toggleReveal(p.uid)}
+                      className="px-2 py-0.5 rounded-full bg-black/60 hover:bg-black/80 text-[10px] font-bold text-white flex items-center gap-1"
+                    >
+                      {isRevealed ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+                      <span>{isRevealed ? 'تغبيش' : 'إظهار'}</span>
+                    </button>
+                  </div>
                 )}
               </div>
 
@@ -932,11 +1118,29 @@ export function OnlineVideoScreen({
         </div>
       )}
 
-      {/* Bottom Question + Controls matching screenshot 12 */}
+      {/* Bottom Question / Dare + Turn Controls matching Mohamed vs Ahmed UX */}
       <div className="flex-1 flex flex-col px-4 pt-3 pb-3 max-w-md w-full mx-auto min-h-0">
-        <div className="card-glass rounded-3xl p-4 text-center mb-3 flex-1 flex flex-col items-center justify-center border border-white/10">
-          <span className="text-[11px] font-extrabold text-[#FF7AB0] mb-1">
-            الدور على {currentPlayer?.displayName || 'اللاعب'}
+        <div
+          className={`card-glass rounded-3xl p-4 text-center mb-3 flex-1 flex flex-col items-center justify-center border ${
+            isDareCard ? 'border-[#FF3D81]/65 bg-[#FF3D81]/10' : 'border-white/10'
+          }`}
+        >
+          <span
+            className={`text-[11px] font-black px-2.5 py-0.5 rounded-full mb-1.5 ${
+              isDareCard
+                ? 'bg-[#FF3D81]/25 text-[#FF9BC0]'
+                : isMyTurn
+                  ? 'bg-emerald-500/20 text-emerald-300'
+                  : 'bg-white/10 text-white/80'
+            }`}
+          >
+            {isDareCard
+              ? isMyTurn
+                ? 'عقابك دلوقتي — نفّذه!'
+                : `${currentPlayer?.displayName || 'اللاعب'} اختار العقاب!`
+              : isMyTurn
+                ? 'دورك دلوقتي!'
+                : `السؤال على ${currentPlayer?.displayName || 'اللاعب'}`}
           </span>
           {loadingCard ? (
             <Loader2 className="w-6 h-6 animate-spin text-[#FF3D81] my-2" />
@@ -948,24 +1152,55 @@ export function OnlineVideoScreen({
         </div>
 
         <div className="space-y-2 shrink-0">
-          <button
-            type="button"
-            disabled={loadingCard}
-            onClick={onAnswered}
-            className="w-full h-12 rounded-full btn-gradient-primary font-extrabold text-sm text-white flex items-center justify-center gap-2 active:scale-[0.98]"
-          >
-            <span>جاوبت</span>
-            <Check className="w-4 h-4 stroke-[3]" />
-          </button>
+          {isMyTurn && (
+            <>
+              {isDareCard ? (
+                <button
+                  type="button"
+                  disabled={loadingCard}
+                  onClick={onDareDone || onAnswered}
+                  className="w-full h-12 rounded-full btn-gradient-primary font-extrabold text-sm text-white flex items-center justify-center gap-2 active:scale-[0.98]"
+                >
+                  <span>تم تنفيذ العقاب</span>
+                  <Check className="w-4 h-4 stroke-[3]" />
+                </button>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    disabled={loadingCard}
+                    onClick={onAnswered}
+                    className="w-full h-12 rounded-full btn-gradient-primary font-extrabold text-sm text-white flex items-center justify-center gap-2 active:scale-[0.98]"
+                  >
+                    <span>جاوبت</span>
+                    <Check className="w-4 h-4 stroke-[3]" />
+                  </button>
 
-          <button
-            type="button"
-            disabled={loadingCard}
-            onClick={onTakeDare}
-            className="w-full h-11 rounded-full card-glass border border-[#FF3D81]/35 text-xs font-extrabold text-white active:scale-[0.98]"
-          >
-            هات عقاب
-          </button>
+                  <div className={`grid gap-2 ${!myPlayer?.skipUsed && onSkip ? 'grid-cols-2' : 'grid-cols-1'}`}>
+                    {!myPlayer?.skipUsed && onSkip && (
+                      <button
+                        type="button"
+                        disabled={loadingCard}
+                        onClick={onSkip}
+                        className="h-11 rounded-full card-glass border border-amber-300/35 text-xs font-extrabold text-amber-200 hover:bg-amber-500/15 flex items-center justify-center gap-1.5 active:scale-[0.98]"
+                      >
+                        <FastForward className="w-3.5 h-3.5" />
+                        <span>اتخطى (مرة واحدة)</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      disabled={loadingCard}
+                      onClick={onTakeDare}
+                      className="h-11 rounded-full card-glass border border-[#FF3D81]/35 text-xs font-extrabold text-white active:scale-[0.98]"
+                    >
+                      هات عقاب
+                    </button>
+                  </div>
+                </>
+              )}
+            </>
+          )}
 
           {/* Bottom 4-action Dock matching screenshot 12 */}
           <div className="grid grid-cols-4 gap-2 pt-1">

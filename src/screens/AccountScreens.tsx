@@ -6,7 +6,8 @@ import {
   UserProfile,
   ViewedProfileData,
 } from '../types';
-import { AppHeader, GoldenCoinBadge, PlayerAvatar, ReputationCoinBadge } from '../components/SharedUI';
+import { GoldenCoinBadge, PlayerAvatar, ReputationCoinBadge } from '../components/SharedUI';
+import { ProfileCoverBanner } from '../components/ProfileCoverBanner';
 import { getReputationCoin } from '../utils/feedback';
 
 async function compressImageToDataUrl(file: File): Promise<string> {
@@ -302,6 +303,7 @@ export function ViewProfileScreen({
   onAddFriend,
   onInviteToPlay,
   onReport,
+  onReportCover,
   onBlock,
   onBack,
   onOpenSettings,
@@ -311,6 +313,7 @@ export function ViewProfileScreen({
   onAddFriend: () => Promise<void>;
   onInviteToPlay: () => Promise<void>;
   onReport: () => void;
+  onReportCover?: () => void;
   onBlock: () => Promise<void>;
   onBack: () => void;
   onOpenSettings: () => void;
@@ -319,24 +322,29 @@ export function ViewProfileScreen({
 
   return (
     <div className="flex flex-col min-h-full">
-      <AppHeader
+      <ProfileCoverBanner
         title="البروفايل"
+        coverUrl={player.coverUrl}
+        coverType={player.coverType}
+        canEdit={false}
+        onReportCover={onReportCover || onReport}
         onBack={onBack}
         onOpenSettings={onOpenSettings}
       />
 
       {/* Layout matching 16-view_dae408bd.png */}
-      <div className="flex-1 flex flex-col px-5 pt-6 pb-8 max-w-md w-full mx-auto text-center">
-        <div className="flex flex-col items-center mb-5">
-          <PlayerAvatar
-            name={player.displayName}
-            color={player.avatarColor}
-            photoUrl={player.photoUrl}
-            size="xl"
-            coin={getReputationCoin(player)}
-            isOnline={player.isOnline}
-            className="mb-4"
-          />
+      <div className="flex-1 flex flex-col px-5 pb-8 max-w-md w-full mx-auto text-center">
+        <div className="flex flex-col items-center -mt-14 mb-5 relative z-10">
+          <div className="p-1 rounded-full bg-[#130724] shadow-2xl mb-4">
+            <PlayerAvatar
+              name={player.displayName}
+              color={player.avatarColor}
+              photoUrl={player.photoUrl}
+              size="xl"
+              coin={getReputationCoin(player)}
+              isOnline={player.isOnline}
+            />
+          </div>
 
           <div className="flex items-center justify-center gap-2 mb-2">
             <h2 className="text-3xl font-black text-white">{player.displayName}</h2>

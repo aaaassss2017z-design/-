@@ -1,4 +1,4 @@
-import { OFFLINE_BANK } from '../data/offlineBank';
+import { getOfflineBankForLevel } from '../data/offlineExtendedBank';
 import { ONLINE_BANK } from '../data/onlineBank';
 import { DifficultyLevel, GameMode } from '../types';
 
@@ -33,7 +33,7 @@ function loadPersistedUsed(): string[] {
     const raw = localStorage.getItem(USED_STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw) as string[];
-    return Array.isArray(parsed) ? parsed.slice(-500) : [];
+    return Array.isArray(parsed) ? parsed.slice(-2500) : [];
   } catch {
     return [];
   }
@@ -44,7 +44,7 @@ export function rememberUsedPrompt(text: string) {
     const cur = loadPersistedUsed();
     if (!cur.includes(text)) {
       cur.push(text);
-      localStorage.setItem(USED_STORAGE_KEY, JSON.stringify(cur.slice(-500)));
+      localStorage.setItem(USED_STORAGE_KEY, JSON.stringify(cur.slice(-2500)));
     }
   } catch {
     // Ignore storage quota errors
@@ -64,7 +64,7 @@ function pickFromBank(
   level: DifficultyLevel,
   excluded: Set<string>,
 ): GeneratedCard {
-  const bank = mode === 'offline' ? OFFLINE_BANK[level] : ONLINE_BANK[level];
+  const bank = mode === 'offline' ? getOfflineBankForLevel(level) : ONLINE_BANK[level];
   const pool =
     type === 'truth'
       ? bank.truths.map((text) => ({ text, seconds: 0 }))

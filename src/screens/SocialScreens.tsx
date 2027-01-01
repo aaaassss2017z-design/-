@@ -6,10 +6,10 @@ import {
   Users,
   ShieldAlert,
   LogOut,
-  ArrowRight,
   ArrowLeft,
-  Settings,
   Camera,
+  Clock,
+  Gamepad2,
 } from 'lucide-react';
 import {
   AVATAR_COLORS,
@@ -21,7 +21,8 @@ import {
   UserProfile,
 } from '../types';
 import { AppHeader, GoldenCoinBadge, PlayerAvatar, ReputationCoinBadge } from '../components/SharedUI';
-import { compressImageToDataUrl, getReputationCoin } from '../utils/feedback';
+import { ProfileCoverBanner } from '../components/ProfileCoverBanner';
+import { compressImageToDataUrl, formatTimer, getReputationCoin } from '../utils/feedback';
 
 export function ProfileScreen({
   profile,
@@ -34,6 +35,9 @@ export function ProfileScreen({
   onSaveProfile,
   onChangePhoto,
   onRemovePhoto,
+  onChangeCover,
+  onRemoveCover,
+  coverStatusText,
   onOpenFriends,
   onOpenInvite,
   onOpenAdmin,
@@ -51,6 +55,9 @@ export function ProfileScreen({
   onSaveProfile: (name: string, color: string, bio?: string) => void;
   onChangePhoto?: (photoDataUrl: string) => Promise<void> | void;
   onRemovePhoto?: () => void;
+  onChangeCover?: (file: File) => Promise<void> | void;
+  onRemoveCover?: () => Promise<void> | void;
+  coverStatusText?: string | null;
   onOpenFriends: () => void;
   onOpenInvite: () => void;
   onOpenAdmin: () => void;
@@ -122,35 +129,18 @@ export function ProfileScreen({
 
   return (
     <div className="flex flex-col min-h-full">
-      {/* Gradient Cover Banner matching attached screenshot */}
-      <div
-        className="relative h-44 rounded-b-[32px] px-4 pt-4 shrink-0"
-        style={{
-          background: 'linear-gradient(135deg, #FF3D81 0%, #B84CF2 52%, #5D7DF8 100%)',
-        }}
-      >
-        <div className="flex items-center justify-between">
-          <button
-            type="button"
-            onClick={onBack}
-            aria-label="رجوع"
-            className="w-11 h-11 rounded-full bg-white/18 backdrop-blur-md flex items-center justify-center text-white hover:bg-white/25 transition active:scale-95"
-          >
-            <ArrowRight className="w-5 h-5" />
-          </button>
-
-          <h1 className="text-xl font-black text-white tracking-tight">بروفايلي</h1>
-
-          <button
-            type="button"
-            onClick={onOpenSettings}
-            aria-label="الإعدادات"
-            className="w-11 h-11 rounded-full bg-white/18 backdrop-blur-md flex items-center justify-center text-white hover:bg-white/25 transition active:scale-95"
-          >
-            <Settings className="w-5 h-5" />
-          </button>
-        </div>
-      </div>
+      {/* Cover Banner supporting photo or looping muted video (owner edit only) */}
+      <ProfileCoverBanner
+        title="بروفايلي"
+        coverUrl={profile.coverUrl}
+        coverType={profile.coverType}
+        canEdit={Boolean(onChangeCover)}
+        statusText={coverStatusText}
+        onPickFile={onChangeCover ? (file) => void onChangeCover(file) : undefined}
+        onRemoveCover={onRemoveCover ? () => void onRemoveCover() : undefined}
+        onBack={onBack}
+        onOpenSettings={onOpenSettings}
+      />
 
       {/* Content */}
       <div className="flex-1 flex flex-col px-5 pb-6 max-w-md w-full mx-auto">
@@ -611,6 +601,11 @@ export function FriendsScreen({
   blockedIds,
   onAddByCode,
   onRespondRequest,
+  gameInvites = [],
+  onRespondGameInvite,
+  inviteCooldowns = {},
+  onSnoozeUser,
+  onClearSnooze,
   onRemoveFriend,
   onBlockFriend,
   onUnblockUser,
@@ -625,6 +620,17 @@ export function FriendsScreen({
 }: {
   friends: FriendEntry[];
   friendRequests: FriendRequest[];
+  gameInvites?: GameInvite[];
+  onRespondGameInvite?: (invite: GameInvite, accept: boolean) => Promise<void>;
+  inviteCooldowns?: Record<string, number>;
+  onSnoozeUser?: (
+    targetUid: string,
+    targetName: string,
+    dismiss?:
+      | { kind: 'friend_request'; req: FriendRequest }
+      | { kind: 'game_invite'; inv: GameInvite },
+  ) => Promise<void>;
+  onClearSnooze?: (targetUid: string, targetName?: string) => Promise<void>;
   blockedIds: string[];
   onAddByCode: (code: string) => Promise<void>;
   onRespondRequest: (req: FriendRequest, accept: boolean) => Promise<void>;
@@ -645,6 +651,27 @@ export function FriendsScreen({
   const [joiningRoom, setJoiningRoom] = React.useState(false);
   const [modeTab, setModeTab] = React.useState<'friends' | 'room'>('friends');
   const [showBlocked, setShowBlocked] = React.useState(false);
+  const [nowMs, setNowMs] = React.useState(() => Date.now());
+
+  const hasActiveCooldown = React.useMemo(
+    () => Object.values(inviteCooldowns).some((exp) => exp > Date.now()),
+    [inviteCooldowns],
+  );
+
+  React.useEffect(() => {
+    if (!hasActiveCooldown) return;
+    setNowMs(Date.now());
+    const id = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [hasActiveCooldown, inviteCooldowns]);
+
+  const getCooldownSec = (targetUid: string) => {
+    const exp = inviteCooldowns[targetUid];
+    if (!exp || exp <= nowMs) return 0;
+    return Math.ceil((exp - nowMs) / 1000);
+  };
 
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -769,43 +796,164 @@ export function FriendsScreen({
                   </button>
                 </form>
 
-            {/* Incoming Friend Requests Section matching attached screenshot */}
+            {/* Incoming Friend Requests Section */}
             {friendRequests.length > 0 && (
-              <div className="mb-5">
-                <h3 className="text-sm font-extrabold text-white mb-2.5">طلبات الصداقة</h3>
+              <div className="mb-4">
+                <div className="flex items-center justify-between mb-2.5">
+                  <h3 className="text-sm font-extrabold text-white">طلبات الصداقة</h3>
+                  <span className="px-2 py-0.5 rounded-full bg-[#FF3D81]/20 border border-[#FF3D81]/40 text-[#FF85B3] text-[11px] font-black tabular-nums">
+                    {friendRequests.length}
+                  </span>
+                </div>
                 <div className="space-y-2.5">
-                  {friendRequests.map((req) => (
-                    <div
-                      key={req.id}
-                      className="card-glass rounded-3xl p-3.5 flex items-center justify-between gap-2 border border-white/10"
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <PlayerAvatar
-                          name={req.fromName}
-                          color={req.fromColor || '#4EA8DE'}
-                          size="sm"
-                          coin={req.fromCoin || (req.fromBadge ? 'gold' : 'none')}
-                        />
-                        <p className="text-base font-extrabold text-white truncate">{req.fromName}</p>
+                  {friendRequests.map((req) => {
+                    const cooldownSec = getCooldownSec(req.fromUid);
+                    return (
+                      <div
+                        key={req.id}
+                        className="card-glass rounded-3xl p-3.5 border border-[#8B5CF6]/35 space-y-2.5"
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <PlayerAvatar
+                            name={req.fromName}
+                            color={req.fromColor || '#4EA8DE'}
+                            photoUrl={req.fromPhoto}
+                            size="sm"
+                            coin={req.fromCoin || (req.fromBadge ? 'gold' : 'none')}
+                          />
+                          <div className="min-w-0 flex-1">
+                            <p className="text-sm font-extrabold text-white truncate">{req.fromName}</p>
+                            <p className="text-[11px] text-white/55 tabular-nums truncate" dir="ltr">
+                              {req.fromCode}
+                            </p>
+                          </div>
+                        </div>
+                        <div className={`grid gap-1.5 ${onSnoozeUser ? 'grid-cols-3' : 'grid-cols-2'}`}>
+                          <button
+                            type="button"
+                            onClick={() => onRespondRequest(req, true)}
+                            className="h-9 rounded-full bg-emerald-500/22 border border-emerald-400/40 text-emerald-200 text-xs font-extrabold hover:bg-emerald-500/32 transition active:scale-95"
+                          >
+                            قبول
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onRespondRequest(req, false)}
+                            className="h-9 rounded-full bg-rose-500/20 border border-rose-400/35 text-rose-200 text-xs font-extrabold hover:bg-rose-500/30 transition active:scale-95"
+                          >
+                            رفض
+                          </button>
+                          {onSnoozeUser && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                cooldownSec > 0
+                                  ? onClearSnooze?.(req.fromUid, req.fromName)
+                                  : onSnoozeUser(req.fromUid, req.fromName, { kind: 'friend_request', req })
+                              }
+                              title={
+                                cooldownSec > 0
+                                  ? 'مكتوم حالياً — اضغط لإلغاء الكتم'
+                                  : 'ما يقدرش يبعتلك تاني غير بعد 5 دقايق'
+                              }
+                              className={`h-9 rounded-full border text-[11px] font-extrabold transition active:scale-95 flex items-center justify-center gap-1 tabular-nums ${
+                                cooldownSec > 0
+                                  ? 'bg-amber-500/25 border-amber-400/55 text-amber-200'
+                                  : 'bg-white/6 border-white/15 text-amber-200/90 hover:bg-amber-500/18 hover:border-amber-400/40'
+                              }`}
+                            >
+                              <Clock className="w-3 h-3 shrink-0" />
+                              <span dir={cooldownSec > 0 ? 'ltr' : 'rtl'}>
+                                {cooldownSec > 0 ? formatTimer(cooldownSec) : 'كتم 5 د'}
+                              </span>
+                            </button>
+                          )}
+                        </div>
                       </div>
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => onRespondRequest(req, true)}
-                          className="px-4 py-1.5 rounded-full bg-emerald-500/22 text-emerald-300 text-xs font-extrabold hover:bg-emerald-500/32 transition"
-                        >
-                          قبول
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onRespondRequest(req, false)}
-                          className="px-4 py-1.5 rounded-full bg-rose-500/20 text-rose-300 text-xs font-extrabold hover:bg-rose-500/30 transition"
-                        >
-                          رفض
-                        </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Incoming Game Invites Section */}
+            {gameInvites.length > 0 && onRespondGameInvite && (
+              <div className="mb-4">
+                <div className="flex items-center justify-between mb-2.5">
+                  <h3 className="text-sm font-extrabold text-white flex items-center gap-1.5">
+                    <Gamepad2 className="w-4 h-4 text-[#FF85B3]" />
+                    <span>دعوات اللعب</span>
+                  </h3>
+                  <span className="px-2 py-0.5 rounded-full bg-[#FF3D81]/20 border border-[#FF3D81]/40 text-[#FF85B3] text-[11px] font-black tabular-nums">
+                    {gameInvites.length}
+                  </span>
+                </div>
+                <div className="space-y-2.5">
+                  {gameInvites.map((inv) => {
+                    const cooldownSec = getCooldownSec(inv.fromUid);
+                    return (
+                      <div
+                        key={inv.id}
+                        className="card-glass rounded-3xl p-3.5 border border-[#FF3D81]/40 space-y-2.5"
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <PlayerAvatar
+                            name={inv.fromName}
+                            color={inv.fromColor || '#FF3D81'}
+                            size="sm"
+                            coin={inv.fromCoin || (inv.fromBadge ? 'gold' : 'none')}
+                          />
+                          <div className="min-w-0 flex-1">
+                            <p className="text-sm font-extrabold text-white truncate">{inv.fromName}</p>
+                            <p className="text-[11px] text-[#FF85B3] font-bold">
+                              دعوة للعب • {inv.mode === 'video' ? 'كاميرا' : 'شات'}
+                            </p>
+                          </div>
+                        </div>
+                        <div className={`grid gap-1.5 ${onSnoozeUser ? 'grid-cols-3' : 'grid-cols-2'}`}>
+                          <button
+                            type="button"
+                            onClick={() => onRespondGameInvite(inv, true)}
+                            className="h-9 rounded-full bg-emerald-500/22 border border-emerald-400/40 text-emerald-200 text-xs font-extrabold hover:bg-emerald-500/32 transition active:scale-95"
+                          >
+                            قبول
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onRespondGameInvite(inv, false)}
+                            className="h-9 rounded-full bg-rose-500/20 border border-rose-400/35 text-rose-200 text-xs font-extrabold hover:bg-rose-500/30 transition active:scale-95"
+                          >
+                            رفض
+                          </button>
+                          {onSnoozeUser && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                cooldownSec > 0
+                                  ? onClearSnooze?.(inv.fromUid, inv.fromName)
+                                  : onSnoozeUser(inv.fromUid, inv.fromName, { kind: 'game_invite', inv })
+                              }
+                              title={
+                                cooldownSec > 0
+                                  ? 'مكتوم حالياً — اضغط لإلغاء الكتم'
+                                  : 'ما يقدرش يبعتلك تاني غير بعد 5 دقايق'
+                              }
+                              className={`h-9 rounded-full border text-[11px] font-extrabold transition active:scale-95 flex items-center justify-center gap-1 tabular-nums ${
+                                cooldownSec > 0
+                                  ? 'bg-amber-500/25 border-amber-400/55 text-amber-200'
+                                  : 'bg-white/6 border-white/15 text-amber-200/90 hover:bg-amber-500/18 hover:border-amber-400/40'
+                              }`}
+                            >
+                              <Clock className="w-3 h-3 shrink-0" />
+                              <span dir={cooldownSec > 0 ? 'ltr' : 'rtl'}>
+                                {cooldownSec > 0 ? formatTimer(cooldownSec) : 'كتم 5 د'}
+                              </span>
+                            </button>
+                          )}
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
             )}
@@ -817,6 +965,7 @@ export function FriendsScreen({
                 {sortedFriends.map((f) => {
                   const status = f.presenceStatus || (f.isOnline ? 'online' : 'offline');
                   const isFemale = f.gender === 'female';
+                  const cooldownSec = getCooldownSec(f.uid);
                   const dotColor =
                     status === 'online'
                       ? 'bg-emerald-400'
@@ -844,7 +993,7 @@ export function FriendsScreen({
                   return (
                     <div
                       key={f.uid}
-                      className="card-glass rounded-3xl p-3.5 flex items-center justify-between gap-3 border border-white/10"
+                      className="card-glass rounded-3xl p-3.5 flex items-center justify-between gap-2.5 border border-white/10"
                     >
                       <button
                         type="button"
@@ -870,20 +1019,53 @@ export function FriendsScreen({
                         </div>
                       </button>
 
-                      {/* Only online (not busy, not offline) friends can be invited */}
-                      {status === 'online' && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            onInviteToActiveRoom
-                              ? onInviteToActiveRoom(f)
-                              : onPlayWithFriends([f.uid])
-                          }
-                          className="h-9 px-4 rounded-full btn-gradient-primary text-xs font-extrabold text-white shrink-0 active:scale-95 transition"
-                        >
-                          {onInviteToActiveRoom ? 'ادعُه للغرفة' : 'ادعُه'}
-                        </button>
-                      )}
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {onSnoozeUser && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              cooldownSec > 0
+                                ? onClearSnooze?.(f.uid, f.displayName)
+                                : onSnoozeUser(f.uid, f.displayName)
+                            }
+                            aria-label={
+                              cooldownSec > 0
+                                ? `إلغاء كتم ${f.displayName}`
+                                : `كتم ${f.displayName} لمدة 5 دقايق`
+                            }
+                            title={
+                              cooldownSec > 0
+                                ? 'مكتوم — مش هيقدر يبعتلك دلوقتي. اضغط للإلغاء'
+                                : 'ما يقدرش يبعتلك دعوات غير بعد 5 دقايق'
+                            }
+                            className={`h-9 px-2.5 rounded-full border text-[11px] font-extrabold transition active:scale-95 flex items-center gap-1 tabular-nums ${
+                              cooldownSec > 0
+                                ? 'bg-amber-500/25 border-amber-400/55 text-amber-200'
+                                : 'bg-white/6 border-white/12 text-white/75 hover:bg-amber-500/18 hover:border-amber-400/40 hover:text-amber-200'
+                            }`}
+                          >
+                            <Clock className="w-3 h-3 shrink-0" />
+                            <span dir={cooldownSec > 0 ? 'ltr' : 'rtl'}>
+                              {cooldownSec > 0 ? formatTimer(cooldownSec) : '5 د'}
+                            </span>
+                          </button>
+                        )}
+
+                        {/* Only online (not busy, not offline) friends can be invited */}
+                        {status === 'online' && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onInviteToActiveRoom
+                                ? onInviteToActiveRoom(f)
+                                : onPlayWithFriends([f.uid])
+                            }
+                            className="h-9 px-3.5 rounded-full btn-gradient-primary text-xs font-extrabold text-white shrink-0 active:scale-95 transition"
+                          >
+                            {onInviteToActiveRoom ? 'ادعُه للغرفة' : 'ادعُه'}
+                          </button>
+                        )}
+                      </div>
                     </div>
                   );
                 })}

@@ -15,7 +15,131 @@ export type ScreenId =
   | 'report'
   | 'suspended'
   | 'banned'
-  | 'admin';
+  | 'admin'
+  | 'snakes_menu'
+  | 'snakes_local_setup'
+  | 'snakes_online_count'
+  | 'snakes_online_lobby'
+  | 'snakes_game'
+  | 'snakes_winner'
+  | 'ludo_menu'
+  | 'ludo_local_setup'
+  | 'ludo_online_count'
+  | 'ludo_online_lobby'
+  | 'ludo_game'
+  | 'ludo_winner';
+
+export type LudoColor = 'blue' | 'red' | 'green' | 'yellow';
+
+export interface LudoPlayer {
+  uid: string;
+  name: string;
+  house: LudoColor;
+  color: string;
+  photoUrl?: string;
+  pieces: [number, number, number, number]; // 0 = home yard, 1..51 = track, 52..56 = home col, 57 = finished
+  consecutiveSixes: number;
+  isAI?: boolean;
+  cameraEnabled?: boolean;
+  micEnabled?: boolean;
+  connected?: boolean;
+  disconnectedAt?: number | null;
+  lastSeenAt?: number;
+  left?: boolean;
+  reputationCoin?: ReputationCoin;
+  pingMs?: number;
+}
+
+export interface LudoMoveEvent {
+  seq: number;
+  uid: string;
+  playerName: string;
+  roll: number;
+  pieceIndex?: number;
+  fromProgress?: number;
+  toProgress?: number;
+  captured?: { uid: string; playerName: string; pieceIndex: number };
+  reachedCenter?: boolean;
+  outcome: 'move' | 'enter' | 'capture' | 'home' | 'triple_six' | 'no_moves' | 'win';
+  messageAr: string;
+  autoPlayed?: boolean;
+  at: number;
+}
+
+export interface LudoRoomState {
+  roomId: string;
+  roomCode: string;
+  signalRoomId?: string;
+  hostUid: string;
+  targetCount: number; // 2..4
+  status: 'lobby' | 'playing' | 'finished';
+  phase: 'roll' | 'move';
+  players: LudoPlayer[];
+  currentTurnIdx: number;
+  pendingDice: number | null;
+  movablePieceIndices: number[];
+  lastDice: number | null;
+  lastEvent: LudoMoveEvent | null;
+  moveSeq: number;
+  turnDeadline: number;
+  winnerUid: string | null;
+  winReason: 'finished_all' | 'last_remaining' | null;
+  updatedAt: number;
+}
+
+export type SnakesPlayMode = 'ai' | 'local' | 'online';
+
+export interface SnakesPlayer {
+  uid: string;
+  name: string;
+  color: string;
+  photoUrl?: string;
+  position: number; // 0 = off board, 1..100
+  consecutiveSixes: number;
+  isAI?: boolean;
+  cameraEnabled?: boolean;
+  micEnabled?: boolean;
+  connected?: boolean;
+  disconnectedAt?: number | null;
+  lastSeenAt?: number;
+  left?: boolean;
+  reputationCoin?: ReputationCoin;
+  pingMs?: number;
+}
+
+export interface SnakesMoveEvent {
+  seq: number;
+  uid: string;
+  playerName: string;
+  roll: number;
+  from: number;
+  path: number[]; // square-by-square walk before snake/ladder jump
+  finalPos: number;
+  outcome: 'normal' | 'ladder' | 'snake' | 'overshoot' | 'triple_six' | 'win' | 'bonus_six';
+  jumpFrom?: number;
+  jumpTo?: number;
+  messageAr: string;
+  autoRolled?: boolean;
+  at: number;
+}
+
+export interface SnakesRoomState {
+  roomId: string;
+  roomCode: string;
+  signalRoomId?: string;
+  hostUid: string;
+  targetCount: number; // 2..4
+  status: 'lobby' | 'playing' | 'finished';
+  players: SnakesPlayer[];
+  currentTurnIdx: number;
+  turnDeadline: number; // epoch ms (20s per turn)
+  lastDice: number | null;
+  lastEvent: SnakesMoveEvent | null;
+  moveSeq: number;
+  winnerUid: string | null;
+  winReason: 'reached_100' | 'last_remaining' | null;
+  updatedAt: number;
+}
 
 export type GameMode = 'offline' | 'online';
 
@@ -49,6 +173,9 @@ export interface UserProfile {
   displayName: string;
   playerCode: string; // #XX-00000
   photoUrl?: string;
+  coverUrl?: string;
+  coverType?: 'image' | 'video';
+  coverPublicId?: string;
   avatarColor: string;
   gender?: GenderType;
   bio?: string;
@@ -79,6 +206,8 @@ export interface ViewedProfileData {
   playerCode?: string;
   avatarColor: string;
   photoUrl?: string;
+  coverUrl?: string;
+  coverType?: 'image' | 'video';
   gender?: GenderType;
   bio?: string;
   reputationBadge: boolean;
@@ -106,6 +235,8 @@ export interface PlayerCodeLookup {
   playerCode: string;
   avatarColor: string;
   photoUrl?: string;
+  coverUrl?: string;
+  coverType?: 'image' | 'video';
   gender?: GenderType;
   bio?: string;
   reputationBadge: boolean;
@@ -137,6 +268,8 @@ export interface FriendEntry {
   playerCode: string;
   avatarColor: string;
   photoUrl?: string;
+  coverUrl?: string;
+  coverType?: 'image' | 'video';
   gender?: GenderType;
   bio?: string;
   reputationBadge: boolean;
@@ -200,6 +333,8 @@ export interface RoomPlayer {
   playerCode: string;
   avatarColor: string;
   photoUrl?: string;
+  coverUrl?: string;
+  coverType?: 'image' | 'video';
   gender?: GenderType;
   bio?: string;
   reputationBadge: boolean;

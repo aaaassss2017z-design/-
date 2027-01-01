@@ -31,7 +31,20 @@ function playTone(freq: number, duration: number, type: OscillatorType = 'sine',
 }
 
 export function playSfx(
-  kind: 'tap' | 'next' | 'dare' | 'success' | 'tick' | 'alert' | 'warning',
+  kind:
+    | 'tap'
+    | 'next'
+    | 'dare'
+    | 'success'
+    | 'tick'
+    | 'alert'
+    | 'warning'
+    | 'dice_roll'
+    | 'piece_step'
+    | 'ladder_up'
+    | 'snake_down'
+    | 'bonus_six'
+    | 'win_fanfare',
   muted = false,
   vibrationEnabled = true,
 ) {
@@ -61,11 +74,50 @@ export function playSfx(
         playTone(300, 0.15, 'square', 0.04);
         playTone(220, 0.22, 'square', 0.04, 0.12);
         break;
+      case 'dice_roll':
+        // Crisp wooden dice tumble clicks
+        playTone(320, 0.04, 'triangle', 0.07, 0);
+        playTone(460, 0.035, 'triangle', 0.06, 0.07);
+        playTone(290, 0.04, 'triangle', 0.07, 0.14);
+        playTone(520, 0.035, 'triangle', 0.055, 0.21);
+        playTone(380, 0.045, 'triangle', 0.065, 0.28);
+        playTone(610, 0.06, 'sine', 0.05, 0.36);
+        break;
+      case 'piece_step':
+        playTone(420, 0.055, 'triangle', 0.065);
+        playTone(260, 0.04, 'sine', 0.03, 0.02);
+        break;
+      case 'ladder_up':
+        playTone(392, 0.09, 'triangle', 0.065, 0);
+        playTone(493.88, 0.09, 'triangle', 0.065, 0.08);
+        playTone(587.33, 0.09, 'triangle', 0.07, 0.16);
+        playTone(783.99, 0.24, 'triangle', 0.08, 0.24);
+        break;
+      case 'snake_down':
+        playTone(480, 0.11, 'sawtooth', 0.04, 0);
+        playTone(360, 0.12, 'sawtooth', 0.04, 0.09);
+        playTone(250, 0.14, 'sawtooth', 0.042, 0.18);
+        playTone(155, 0.28, 'triangle', 0.055, 0.28);
+        break;
+      case 'bonus_six':
+        playTone(587.33, 0.08, 'sine', 0.065, 0);
+        playTone(880, 0.2, 'triangle', 0.075, 0.08);
+        break;
+      case 'win_fanfare':
+        playTone(523.25, 0.14, 'triangle', 0.08, 0);
+        playTone(659.25, 0.14, 'triangle', 0.08, 0.11);
+        playTone(783.99, 0.16, 'triangle', 0.085, 0.22);
+        playTone(1046.5, 0.45, 'triangle', 0.095, 0.34);
+        break;
     }
   }
 
   if (vibrationEnabled && typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-    if (kind === 'tap') navigator.vibrate(10);
+    if (kind === 'tap' || kind === 'piece_step') navigator.vibrate(12);
+    if (kind === 'dice_roll') navigator.vibrate([15, 25, 15, 25, 20]);
+    if (kind === 'ladder_up' || kind === 'bonus_six') navigator.vibrate([20, 20, 45]);
+    if (kind === 'snake_down') navigator.vibrate([60, 35, 80]);
+    if (kind === 'win_fanfare') navigator.vibrate([40, 30, 40, 30, 90]);
     if (kind === 'next') navigator.vibrate(25);
     if (kind === 'dare') navigator.vibrate([40, 30, 60]);
     if (kind === 'success') navigator.vibrate([20, 20, 40]);

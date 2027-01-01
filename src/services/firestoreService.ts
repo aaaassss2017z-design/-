@@ -39,12 +39,90 @@ import {
   UserProfile,
 } from '../types';
 import {
+  formatTimer,
   generatePlayerCode,
   generateRoomCode,
   getReputationCoin,
   normalizePlayerCodeDocId,
   normalizeRoomCodeDocId,
 } from '../utils/feedback';
+
+export const INVITE_COOLDOWN_MS = 5 * 60 * 1000;
+
+export async function setInviteCooldown(
+  myUid: string,
+  senderUid: string,
+  senderName?: string,
+  durationMs = INVITE_COOLDOWN_MS,
+): Promise<number> {
+  const expiresAtMs = Date.now() + durationMs;
+  const docId = `${myUid}_${senderUid}`;
+  try {
+    await setDoc(doc(db, 'invite_cooldowns', docId), {
+      toUid: myUid,
+      fromUid: senderUid,
+      ...(senderName ? { fromName: senderName.slice(0, 50) } : {}),
+      expiresAtMs,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, `invite_cooldowns/${docId}`);
+  }
+  return expiresAtMs;
+}
+
+export async function clearInviteCooldown(myUid: string, senderUid: string): Promise<void> {
+  const docId = `${myUid}_${senderUid}`;
+  try {
+    await deleteDoc(doc(db, 'invite_cooldowns', docId));
+  } catch {
+    // Non-fatal if already expired/removed
+  }
+}
+
+export async function checkInviteCooldownRemainingSec(
+  toUid: string,
+  fromUid: string,
+): Promise<number> {
+  const docId = `${toUid}_${fromUid}`;
+  try {
+    const snap = await getDoc(doc(db, 'invite_cooldowns', docId));
+    if (!snap.exists()) return 0;
+    const expiresAtMs = Number(snap.data()?.expiresAtMs || 0);
+    const diffMs = expiresAtMs - Date.now();
+    return diffMs > 0 ? Math.ceil(diffMs / 1000) : 0;
+  } catch {
+    return 0;
+  }
+}
+
+export function subscribeMyInviteCooldowns(
+  myUid: string,
+  cb: (map: Record<string, number>) => void,
+) {
+  const q = query(
+    collection(db, 'invite_cooldowns'),
+    where('toUid', '==', myUid),
+    limit(50),
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const now = Date.now();
+      const map: Record<string, number> = {};
+      for (const d of snap.docs) {
+        const data = d.data() as { fromUid?: string; expiresAtMs?: number };
+        if (data.fromUid && typeof data.expiresAtMs === 'number' && data.expiresAtMs > now) {
+          map[data.fromUid] = data.expiresAtMs;
+        }
+      }
+      cb(map);
+    },
+    () => {
+      // Non-fatal cooldown listener fallback
+    },
+  );
+}
 
 export async function ensureUserProfile(user: User): Promise<{
   profile: UserProfile;
@@ -192,6 +270,9 @@ export async function updateMyProfile(
     displayName?: string;
     avatarColor?: string;
     photoUrl?: string;
+    coverUrl?: string;
+    coverType?: 'image' | 'video' | '';
+    coverPublicId?: string;
     gender?: 'male' | 'female';
     bio?: string;
     isAdult18?: boolean;
@@ -223,6 +304,8 @@ export async function updateMyProfile(
     updates.displayName ||
     updates.avatarColor ||
     updates.photoUrl !== undefined ||
+    updates.coverUrl !== undefined ||
+    updates.coverType !== undefined ||
     updates.gender ||
     updates.bio !== undefined ||
     updates.reputationBadge !== undefined ||
@@ -236,6 +319,8 @@ export async function updateMyProfile(
       if (updates.displayName) codeUpdates.displayName = updates.displayName;
       if (updates.avatarColor) codeUpdates.avatarColor = updates.avatarColor;
       if (updates.photoUrl !== undefined) codeUpdates.photoUrl = updates.photoUrl;
+      if (updates.coverUrl !== undefined) codeUpdates.coverUrl = updates.coverUrl;
+      if (updates.coverType !== undefined) codeUpdates.coverType = updates.coverType;
       if (updates.gender) codeUpdates.gender = updates.gender;
       if (updates.bio !== undefined) codeUpdates.bio = updates.bio;
       if (updates.reputationBadge !== undefined) codeUpdates.reputationBadge = updates.reputationBadge;
@@ -248,6 +333,15 @@ export async function updateMyProfile(
     } catch {
       // Lookup sync is best-effort
     }
+  }
+}
+
+export async function fetchPublicUserProfile(uid: string): Promise<UserProfile | null> {
+  try {
+    const snap = await getDoc(doc(db, 'users', uid));
+    return snap.exists() ? (snap.data() as UserProfile) : null;
+  } catch {
+    return null;
   }
 }
 
@@ -311,6 +405,10 @@ export async function findPlayerByCode(code: string): Promise<PlayerCodeLookup |
 }
 
 export async function sendFriendRequest(from: UserProfile, to: PlayerCodeLookup) {
+  const remainingSec = await checkInviteCooldownRemainingSec(to.uid, from.uid);
+  if (remainingSec > 0) {
+    throw new Error(`استنى ${formatTimer(remainingSec)} قبل ما تبعت طلب صداقة تاني لـ ${to.displayName}.`);
+  }
   const path = 'friend_requests';
   try {
     await addDoc(collection(db, path), {
@@ -414,6 +512,8 @@ export function subscribeFriends(myUid: string, cb: (friends: FriendEntry[]) => 
               playerCode: p.playerCode,
               avatarColor: p.avatarColor,
               photoUrl: p.photoUrl,
+              coverUrl: p.coverUrl,
+              coverType: p.coverType,
               gender: p.gender,
               bio: p.bio,
               reputationBadge: getReputationCoin(p) === 'gold',
@@ -507,6 +607,8 @@ export async function createOnlineRoom(
       playerCode: host.playerCode,
       avatarColor: host.avatarColor,
       ...(host.photoUrl ? { photoUrl: host.photoUrl } : {}),
+      ...(host.coverUrl ? { coverUrl: host.coverUrl } : {}),
+      ...(host.coverType ? { coverType: host.coverType } : {}),
       ...(host.gender ? { gender: host.gender } : {}),
       ...(host.bio ? { bio: host.bio } : {}),
       reputationBadge: getReputationCoin(host) === 'gold',
@@ -558,6 +660,8 @@ export async function joinOnlineRoom(roomId: string, user: UserProfile) {
       playerCode: user.playerCode,
       avatarColor: user.avatarColor,
       ...(user.photoUrl ? { photoUrl: user.photoUrl } : {}),
+      ...(user.coverUrl ? { coverUrl: user.coverUrl } : {}),
+      ...(user.coverType ? { coverType: user.coverType } : {}),
       ...(user.gender ? { gender: user.gender } : {}),
       ...(user.bio ? { bio: user.bio } : {}),
       reputationBadge: getReputationCoin(user) === 'gold',
@@ -582,6 +686,10 @@ export async function sendGameInvite(
   level: DifficultyLevel,
   mode: OnlinePlayType,
 ) {
+  const remainingSec = await checkInviteCooldownRemainingSec(toUid, from.uid);
+  if (remainingSec > 0) {
+    throw new Error(`اللاعب عاملك كتم مؤقت — استنى ${formatTimer(remainingSec)} قبل ما تبعتله تاني.`);
+  }
   try {
     await addDoc(collection(db, 'game_invites'), {
       roomId,

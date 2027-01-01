@@ -51,7 +51,7 @@ service cloud.firestore {
           'moderationStatus', 'warningCount', 'createdAt', 'updatedAt'
         ]) &&
         data.keys().hasOnly([
-          'uid', 'displayName', 'playerCode', 'photoUrl', 'avatarColor', 'gallery',
+          'uid', 'displayName', 'playerCode', 'photoUrl', 'coverUrl', 'coverType', 'coverPublicId', 'avatarColor', 'gallery',
           'gender', 'bio', 'isAdult18', 'onboardingComplete',
           'gamesPlayed', 'friendsCount', 'daresCompleted', 'points',
           'reputationBadge', 'reputationCoin', 'respectScore', 'isOnline', 'presenceStatus', 'lastSeen',
@@ -63,6 +63,9 @@ service cloud.firestore {
         data.playerCode is string && data.playerCode.matches('^#[A-Z]{2}-[0-9]{5}$') &&
         data.avatarColor is string && data.avatarColor.size() <= 20 &&
         (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 40000)) &&
+        (!('coverUrl' in data) || (data.coverUrl is string && data.coverUrl.size() <= 500 && data.coverUrl.matches('^(/api/profile-cover/media/[a-zA-Z0-9_\\-]+\\.(jpg|png|webp|mp4|webm|mov)|https://res\\.cloudinary\\.com/.*|)$'))) &&
+        (!('coverType' in data) || (data.coverType in ['image', 'video', ''])) &&
+        (!('coverPublicId' in data) || (data.coverPublicId is string && data.coverPublicId.size() <= 200)) &&
         (!('gender' in data) || (data.gender in ['male', 'female'])) &&
         (!('bio' in data) || (data.bio is string && data.bio.size() <= 220)) &&
         (!('isAdult18' in data) || (data.isAdult18 is bool)) &&
@@ -110,7 +113,7 @@ service cloud.firestore {
           'uid', 'displayName', 'playerCode', 'avatarColor', 'reputationBadge', 'isOnline'
         ]) &&
         data.keys().hasOnly([
-          'uid', 'displayName', 'playerCode', 'avatarColor', 'photoUrl',
+          'uid', 'displayName', 'playerCode', 'avatarColor', 'photoUrl', 'coverUrl', 'coverType',
           'gender', 'bio', 'reputationBadge', 'reputationCoin', 'isOnline', 'presenceStatus'
         ]) &&
         data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
@@ -118,6 +121,8 @@ service cloud.firestore {
         data.playerCode is string && data.playerCode.matches('^#[A-Z]{2}-[0-9]{5}$') &&
         data.avatarColor is string && data.avatarColor.size() <= 20 &&
         (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 40000)) &&
+        (!('coverUrl' in data) || (data.coverUrl is string && data.coverUrl.size() <= 500 && data.coverUrl.matches('^(/api/profile-cover/media/[a-zA-Z0-9_\\-]+\\.(jpg|png|webp|mp4|webm|mov)|https://res\\.cloudinary\\.com/.*|)$'))) &&
+        (!('coverType' in data) || (data.coverType in ['image', 'video', ''])) &&
         (!('gender' in data) || (data.gender in ['male', 'female'])) &&
         (!('bio' in data) || (data.bio is string && data.bio.size() <= 220)) &&
         data.reputationBadge is bool &&
@@ -181,7 +186,7 @@ service cloud.firestore {
           'reputationBadge', 'ready', 'score', 'skipUsed', 'adultConsent'
         ]) &&
         data.keys().hasOnly([
-          'uid', 'displayName', 'playerCode', 'avatarColor', 'photoUrl',
+          'uid', 'displayName', 'playerCode', 'avatarColor', 'photoUrl', 'coverUrl', 'coverType',
           'gender', 'bio',
           'reputationBadge', 'reputationCoin', 'ready', 'score', 'skipUsed', 'adultConsent',
           'dareConfirmedBy', 'cameraEnabled', 'micEnabled', 'joinedAt'
@@ -191,6 +196,8 @@ service cloud.firestore {
         data.playerCode is string && data.playerCode.size() <= 12 &&
         data.avatarColor is string && data.avatarColor.size() <= 20 &&
         (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 40000)) &&
+        (!('coverUrl' in data) || (data.coverUrl is string && data.coverUrl.size() <= 500 && data.coverUrl.matches('^(/api/profile-cover/media/[a-zA-Z0-9_\\-]+\\.(jpg|png|webp|mp4|webm|mov)|https://res\\.cloudinary\\.com/.*|)$'))) &&
+        (!('coverType' in data) || (data.coverType in ['image', 'video', ''])) &&
         (!('gender' in data) || (data.gender in ['male', 'female'])) &&
         (!('bio' in data) || (data.bio is string && data.bio.size() <= 220)) &&
         data.reputationBadge is bool &&
@@ -305,7 +312,7 @@ service cloud.firestore {
               (!('reputationCoin' in existing()) || existing().reputationCoin != 'black'))
           ) &&
           incoming().diff(existing()).affectedKeys().hasOnly([
-            'displayName', 'photoUrl', 'avatarColor', 'gallery',
+            'displayName', 'photoUrl', 'coverUrl', 'coverType', 'coverPublicId', 'avatarColor', 'gallery',
             'gender', 'bio', 'isAdult18', 'onboardingComplete',
             'gamesPlayed', 'daresCompleted', 'points',
             'reputationBadge', 'reputationCoin', 'respectScore',
@@ -352,7 +359,7 @@ service cloud.firestore {
           (!('reputationCoin' in incoming()) ||
             incoming().reputationCoin == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.reputationCoin) &&
           incoming().diff(existing()).affectedKeys().hasOnly([
-            'displayName', 'avatarColor', 'photoUrl', 'gender', 'bio',
+            'displayName', 'avatarColor', 'photoUrl', 'coverUrl', 'coverType', 'gender', 'bio',
             'reputationBadge', 'reputationCoin', 'isOnline', 'presenceStatus'
           ]))
       );
@@ -493,7 +500,7 @@ service cloud.firestore {
           (isAdmin() ||
             (isOwner(playerUid) && incoming().diff(existing()).affectedKeys().hasOnly([
               'ready', 'score', 'skipUsed', 'adultConsent', 'dareConfirmedBy',
-              'cameraEnabled', 'micEnabled', 'displayName', 'photoUrl'
+              'cameraEnabled', 'micEnabled', 'displayName', 'photoUrl', 'coverUrl', 'coverType'
             ])) ||
             incoming().diff(existing()).affectedKeys().hasOnly(['dareConfirmedBy', 'score']));
         allow delete: if isValidId(roomId) && isValidId(playerUid) && (isOwner(playerUid) || isAdmin());
@@ -538,6 +545,28 @@ service cloud.firestore {
         incoming().createdAt == request.time;
       allow update: if isValidId(reportId) && isAdmin() && isValidReport(incoming());
       allow delete: if isAdmin();
+    }
+
+    match /invite_cooldowns/{cooldownId} {
+      allow get: if isValidId(cooldownId) && isSignedIn() && (
+        resource == null ||
+        existing().toUid == request.auth.uid ||
+        existing().fromUid == request.auth.uid
+      );
+      allow list: if isSignedIn() && resource.data.toUid == request.auth.uid;
+      allow create, update: if isValidId(cooldownId) && isSignedIn() &&
+        incoming().keys().hasAll(['toUid', 'fromUid', 'expiresAtMs', 'updatedAt']) &&
+        incoming().keys().hasOnly(['toUid', 'fromUid', 'fromName', 'expiresAtMs', 'updatedAt']) &&
+        incoming().toUid == request.auth.uid &&
+        incoming().fromUid is string && incoming().fromUid.size() >= 1 && incoming().fromUid.size() <= 128 &&
+        incoming().fromUid != request.auth.uid &&
+        cooldownId == incoming().toUid + '_' + incoming().fromUid &&
+        (!('fromName' in incoming()) || (incoming().fromName is string && incoming().fromName.size() <= 50)) &&
+        incoming().expiresAtMs is int &&
+        incoming().expiresAtMs > request.time.toMillis() &&
+        incoming().expiresAtMs <= request.time.toMillis() + 360000 &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(cooldownId) && isSignedIn() && existing().toUid == request.auth.uid;
     }
 
     match /appeals/{appealId} {

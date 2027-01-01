@@ -1,5 +1,5 @@
 import React from 'react';
-import { AlertCircle, ShieldAlert, Check, X, Ban, Star } from 'lucide-react';
+import { AlertCircle, ShieldAlert, Check, X, Ban, Star, Sparkles } from 'lucide-react';
 import {
   Appeal,
   ModerationReport,
@@ -9,10 +9,19 @@ import {
 } from '../types';
 import { AppHeader, ReputationCoinBadge } from '../components/SharedUI';
 import { formatHoursTimer, getReputationCoin } from '../utils/feedback';
+import {
+  SEASON_IDS,
+  SEASON_META,
+  SeasonalConfig,
+  SeasonalStatusResponse,
+  SeasonId,
+} from '../utils/seasonal';
 
 export function ReportScreen({
   targets,
   initialTargetUid,
+  initialReason,
+  initialDetails,
   onSubmitReport,
   onQuitWithoutReport,
   onBack,
@@ -20,6 +29,8 @@ export function ReportScreen({
 }: {
   targets: RoomPlayer[];
   initialTargetUid?: string;
+  initialReason?: ReportReason;
+  initialDetails?: string;
   onSubmitReport: (target: RoomPlayer, reason: ReportReason, details: string) => Promise<void>;
   onQuitWithoutReport: () => Promise<void>;
   onBack: () => void;
@@ -28,8 +39,8 @@ export function ReportScreen({
   const [selectedUid, setSelectedUid] = React.useState(
     initialTargetUid || targets[0]?.uid || '',
   );
-  const [reason, setReason] = React.useState<ReportReason>('nudity');
-  const [details, setDetails] = React.useState('');
+  const [reason, setReason] = React.useState<ReportReason>(initialReason || 'nudity');
+  const [details, setDetails] = React.useState(initialDetails || '');
   const [submitting, setSubmitting] = React.useState(false);
 
   const selectedTarget =
@@ -325,6 +336,8 @@ export function AdminPanelScreen({
   onActionAppeal,
   onSetUserStatus,
   onSetUserCoin,
+  seasonalStatus,
+  onUpdateSeasonalConfig,
   onRefresh,
   onBack,
 }: {
@@ -335,11 +348,24 @@ export function AdminPanelScreen({
   onActionAppeal: (appeal: Appeal, approve: boolean) => Promise<void>;
   onSetUserStatus?: (uid: string, status: 'active' | 'suspended_3d' | 'banned') => Promise<void>;
   onSetUserCoin?: (uid: string, coin: 'none' | 'gold' | 'black') => Promise<void>;
+  seasonalStatus?: SeasonalStatusResponse | null;
+  onUpdateSeasonalConfig?: (patch: Partial<SeasonalConfig>) => Promise<void>;
   onRefresh: () => void;
   onBack: () => void;
 }) {
-  const [tab, setTab] = React.useState<'users' | 'reports' | 'appeals'>('users');
+  const [tab, setTab] = React.useState<'users' | 'reports' | 'appeals' | 'seasons'>('users');
   const [search, setSearch] = React.useState('');
+  const [savingSeason, setSavingSeason] = React.useState(false);
+
+  const applySeasonPatch = async (patch: Partial<SeasonalConfig>) => {
+    if (!onUpdateSeasonalConfig) return;
+    setSavingSeason(true);
+    try {
+      await onUpdateSeasonalConfig(patch);
+    } finally {
+      setSavingSeason(false);
+    }
+  };
 
   const sortedReports = [...reports].sort((a, b) => Number(b.urgent) - Number(a.urgent));
   const q = search.trim().toLowerCase();
@@ -373,11 +399,11 @@ export function AdminPanelScreen({
       />
 
       <div className="flex-1 flex flex-col px-5 pt-2 pb-6 max-w-md w-full mx-auto">
-        <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-white/6 mb-4">
+        <div className="grid grid-cols-4 gap-1 p-1 rounded-2xl bg-white/6 mb-4">
           <button
             type="button"
             onClick={() => setTab('users')}
-            className={`py-2 rounded-xl text-[11px] font-extrabold ${
+            className={`py-2 rounded-xl text-[10px] font-extrabold ${
               tab === 'users' ? 'btn-gradient-primary text-white' : 'text-white/65'
             }`}
           >
@@ -386,7 +412,7 @@ export function AdminPanelScreen({
           <button
             type="button"
             onClick={() => setTab('reports')}
-            className={`py-2 rounded-xl text-[11px] font-extrabold ${
+            className={`py-2 rounded-xl text-[10px] font-extrabold ${
               tab === 'reports' ? 'btn-gradient-primary text-white' : 'text-white/65'
             }`}
           >
@@ -395,11 +421,21 @@ export function AdminPanelScreen({
           <button
             type="button"
             onClick={() => setTab('appeals')}
-            className={`py-2 rounded-xl text-[11px] font-extrabold ${
+            className={`py-2 rounded-xl text-[10px] font-extrabold ${
               tab === 'appeals' ? 'btn-gradient-primary text-white' : 'text-white/65'
             }`}
           >
-            الاعتراضات ({appeals.length})
+            الاعتراض ({appeals.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('seasons')}
+            className={`py-2 rounded-xl text-[10px] font-extrabold flex items-center justify-center gap-0.5 ${
+              tab === 'seasons' ? 'btn-gradient-primary text-white' : 'text-amber-200/80'
+            }`}
+          >
+            <Sparkles className="w-3 h-3 shrink-0" />
+            <span>المناسبات</span>
           </button>
         </div>
 
@@ -588,6 +624,159 @@ export function AdminPanelScreen({
             ) : (
               <p className="text-sm text-white/45 text-center py-12">مفيش بلاغات مفتوحة حالياً</p>
             )
+          ) : tab === 'seasons' ? (
+            <div className="space-y-3">
+              <div className="card-glass rounded-2xl p-4 border border-amber-400/30 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-extrabold text-amber-200">المناسبة الشغالة حالياً</span>
+                  <span className="px-2.5 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-100 text-[11px] font-black">
+                    {seasonalStatus?.eventInfo?.nameAr || 'لا توجد مناسبة'}
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-2 text-[11px] text-white/70 pt-1">
+                  <div className="rounded-xl bg-white/5 px-3 py-2">
+                    <span className="block text-white/45 text-[10px]">توقيت القاهرة</span>
+                    <span className="font-bold text-white tabular-nums" dir="ltr">
+                      {seasonalStatus?.cairoDate || '—'}
+                    </span>
+                  </div>
+                  <div className="rounded-xl bg-white/5 px-3 py-2">
+                    <span className="block text-white/45 text-[10px]">هجري (أم القرى)</span>
+                    <span className="font-bold text-white tabular-nums" dir="ltr">
+                      {seasonalStatus?.hijriDate || '—'}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="card-glass rounded-2xl p-4 border border-white/10 space-y-3">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="text-xs font-extrabold text-white">تفعيل الأجواء الموسمية</p>
+                    <p className="text-[10px] text-white/50">بيطبّق على كل المستخدمين بدون تحديث التطبيق</p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={savingSeason || !seasonalStatus}
+                    onClick={() => applySeasonPatch({ enabled: !(seasonalStatus?.config.enabled ?? true) })}
+                    className={`px-3.5 py-1.5 rounded-full text-[11px] font-extrabold transition ${
+                      seasonalStatus?.config.enabled !== false
+                        ? 'bg-emerald-500/25 border border-emerald-400/45 text-emerald-200'
+                        : 'bg-rose-500/20 border border-rose-400/40 text-rose-200'
+                    }`}
+                  >
+                    {seasonalStatus?.config.enabled !== false ? 'شغّالة' : 'موقوفة'}
+                  </button>
+                </div>
+
+                <div className="pt-2 border-t border-white/10">
+                  <p className="text-xs font-extrabold text-white mb-2">تأخير / تقديم التاريخ (رؤية الهلال)</p>
+                  <div className="grid grid-cols-3 gap-2">
+                    {[
+                      { val: -1, label: 'تأخير يوم' },
+                      { val: 0, label: 'تلقائي (0)' },
+                      { val: 1, label: 'تقديم يوم' },
+                    ].map((opt) => {
+                      const active = (seasonalStatus?.config.dayOffset ?? 0) === opt.val;
+                      return (
+                        <button
+                          key={opt.val}
+                          type="button"
+                          disabled={savingSeason}
+                          onClick={() => applySeasonPatch({ dayOffset: opt.val })}
+                          className={`py-2 rounded-xl text-[11px] font-extrabold border transition ${
+                            active
+                              ? 'btn-gradient-primary border-white/25 text-white'
+                              : 'bg-white/5 border-white/10 text-white/75 hover:bg-white/10'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="pt-2 border-t border-white/10">
+                  <p className="text-xs font-extrabold text-white mb-2">تشغيل / معاينة مناسبة يدوياً</p>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    <button
+                      type="button"
+                      disabled={savingSeason}
+                      onClick={() => applySeasonPatch({ forceEvent: null })}
+                      className={`py-2 rounded-xl text-[11px] font-extrabold border transition ${
+                        !seasonalStatus?.config.forceEvent
+                          ? 'bg-emerald-500/25 border-emerald-400/45 text-emerald-100'
+                          : 'bg-white/5 border-white/10 text-white/70'
+                      }`}
+                    >
+                      تلقائي
+                    </button>
+                    <button
+                      type="button"
+                      disabled={savingSeason}
+                      onClick={() => applySeasonPatch({ forceEvent: 'none' })}
+                      className={`py-2 rounded-xl text-[11px] font-extrabold border transition ${
+                        seasonalStatus?.config.forceEvent === 'none'
+                          ? 'bg-rose-500/25 border-rose-400/45 text-rose-100'
+                          : 'bg-white/5 border-white/10 text-white/70'
+                      }`}
+                    >
+                      إيقاف الكل
+                    </button>
+                    {SEASON_IDS.map((sid: SeasonId) => {
+                      const active = seasonalStatus?.config.forceEvent === sid;
+                      return (
+                        <button
+                          key={sid}
+                          type="button"
+                          disabled={savingSeason}
+                          onClick={() => applySeasonPatch({ forceEvent: sid, enabled: true })}
+                          className={`py-2 rounded-xl text-[11px] font-extrabold border transition ${
+                            active
+                              ? 'bg-amber-500/28 border-amber-400/55 text-amber-100'
+                              : 'bg-white/5 border-white/10 text-white/75 hover:bg-white/10'
+                          }`}
+                        >
+                          {SEASON_META[sid].nameAr}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="pt-2 border-t border-white/10 space-y-2">
+                  <p className="text-xs font-extrabold text-white">التحكم في كل مناسبة</p>
+                  {SEASON_IDS.map((sid: SeasonId) => {
+                    const disabled = seasonalStatus?.config.disabledEvents?.includes(sid) ?? false;
+                    return (
+                      <div key={sid} className="flex items-center justify-between gap-2 bg-white/5 rounded-xl px-3 py-2">
+                        <div className="min-w-0">
+                          <p className="text-xs font-extrabold text-white">{SEASON_META[sid].nameAr}</p>
+                          <p className="text-[10px] text-white/50">{SEASON_META[sid].dateHintAr}</p>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={savingSeason}
+                          onClick={() => {
+                            const prev = seasonalStatus?.config.disabledEvents || [];
+                            const next = disabled ? prev.filter((id) => id !== sid) : [...prev, sid];
+                            void applySeasonPatch({ disabledEvents: next });
+                          }}
+                          className={`px-3 py-1 rounded-full text-[10px] font-extrabold border transition ${
+                            !disabled
+                              ? 'bg-emerald-500/22 border-emerald-400/40 text-emerald-200'
+                              : 'bg-white/8 border-white/15 text-white/50'
+                          }`}
+                        >
+                          {disabled ? 'موقوفة' : 'مفعّلة'}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
           ) : appeals.length > 0 ? (
             appeals.map((a) => (
               <div key={a.id} className="card-glass rounded-2xl p-4 border border-white/10">

@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'mafish-horoob-pwa-v1';
+const CACHE_VERSION = 'mafish-horoob-pwa-v2';
 const SHELL_CACHE = `${CACHE_VERSION}-shell`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 const FONTS_CACHE = 'mafish-horoob-fonts-v1';
@@ -6,13 +6,13 @@ const FONTS_CACHE = 'mafish-horoob-fonts-v1';
 const PRECACHE_URLS = [
   '/',
   '/index.html',
-  '/manifest.json',
-  '/icon.svg',
-  '/pwa-192x192.png',
-  '/pwa-512x512.png',
-  '/pwa-maskable-192x192.png',
-  '/pwa-maskable-512x512.png',
-  '/apple-touch-icon.png',
+  '/manifest.json?v=2',
+  '/favicon.png?v=2',
+  '/pwa-192x192.png?v=2',
+  '/pwa-512x512.png?v=2',
+  '/pwa-maskable-192x192.png?v=2',
+  '/pwa-maskable-512x512.png?v=2',
+  '/apple-touch-icon.png?v=2',
 ];
 
 self.addEventListener('install', (event) => {

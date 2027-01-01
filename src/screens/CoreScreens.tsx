@@ -31,6 +31,8 @@ export function HomeScreen({
   onOpenFriends,
   onOpenSettings,
   onGoogleLogin,
+  onOpenSnakes,
+  onOpenLudo,
   incomingInvitesCount,
 }: {
   profile: UserProfile | null;
@@ -40,6 +42,8 @@ export function HomeScreen({
   onOpenFriends: () => void;
   onOpenSettings: () => void;
   onGoogleLogin: () => void;
+  onOpenSnakes: () => void;
+  onOpenLudo: () => void;
   incomingInvitesCount: number;
 }) {
   return (
@@ -118,22 +122,28 @@ export function HomeScreen({
         </p>
       </div>
 
-      {/* Two Primary Mode Cards */}
-      <div className="flex flex-col gap-4 flex-1 justify-center max-w-md w-full mx-auto">
+      {/* Truth or Dare Mode Cards */}
+      <div className="flex flex-col gap-3 flex-1 justify-center max-w-md w-full mx-auto">
+        <div className="flex items-center gap-2 px-1">
+          <span className="h-[1px] flex-1 bg-white/10" />
+          <span className="text-[11px] font-black text-white/70">صراحة وعقاب</span>
+          <span className="h-[1px] flex-1 bg-white/10" />
+        </div>
+
         <button
           type="button"
           onClick={() => onSelectMode('online')}
-          className="group relative w-full rounded-3xl p-5 btn-gradient-online text-right transition duration-200 active:scale-[0.98] overflow-hidden"
+          className="group relative w-full rounded-3xl p-4 sm:p-5 btn-gradient-online text-right transition duration-200 active:scale-[0.98] overflow-hidden"
         >
           <div className="flex items-center justify-between gap-4">
             <div className="flex-1 min-w-0">
-              <div className="flex items-center gap-2 mb-1">
-                <h2 className="text-2xl font-black text-white">أونلاين</h2>
-                <span className="text-[11px] font-bold text-white/90 bg-white/18 px-2 py-0.5 rounded-full">
+              <div className="flex items-center gap-2 mb-0.5 flex-wrap">
+                <h2 className="text-xl sm:text-2xl font-black text-white">صراحة أونلاين</h2>
+                <span className="text-[10px] font-bold text-white/95 bg-white/20 px-2 py-0.5 rounded-full">
                   18+
                 </span>
               </div>
-              <p className="text-xs text-white/90 font-medium leading-relaxed mb-3">
+              <p className="text-xs text-white/90 font-medium leading-relaxed mb-2.5">
                 العب مع صحابك من أي مكان — شات أو كاميرا
               </p>
               <div className="flex items-center justify-between gap-2">
@@ -146,8 +156,8 @@ export function HomeScreen({
                 </span>
               </div>
             </div>
-            <div className="w-16 h-16 rounded-2xl bg-white/20 flex items-center justify-center shrink-0">
-              <Globe className="w-9 h-9 text-white" />
+            <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-white/20 flex items-center justify-center shrink-0">
+              <Globe className="w-8 h-8 sm:w-9 sm:h-9 text-white" />
             </div>
           </div>
         </button>
@@ -155,12 +165,14 @@ export function HomeScreen({
         <button
           type="button"
           onClick={() => onSelectMode('offline')}
-          className="group relative w-full rounded-3xl p-5 btn-gradient-offline text-right transition duration-200 active:scale-[0.98] overflow-hidden"
+          className="group relative w-full rounded-3xl p-4 sm:p-5 btn-gradient-offline text-right transition duration-200 active:scale-[0.98] overflow-hidden"
         >
           <div className="flex items-center justify-between gap-4">
             <div className="flex-1 min-w-0">
-              <h2 className="text-2xl font-black text-white mb-1">أوفلاين</h2>
-              <p className="text-xs text-white/90 font-medium leading-relaxed mb-3">
+              <div className="flex items-center gap-2 mb-0.5 flex-wrap">
+                <h2 className="text-xl sm:text-2xl font-black text-white">صراحة أوفلاين</h2>
+              </div>
+              <p className="text-xs text-white/90 font-medium leading-relaxed mb-2.5">
                 قعدة صحاب على موبايل واحد — من غير نت
               </p>
               <div className="flex items-center justify-between gap-2">
@@ -173,11 +185,94 @@ export function HomeScreen({
                 </span>
               </div>
             </div>
-            <div className="w-16 h-16 rounded-2xl bg-white/20 flex items-center justify-center shrink-0">
-              <Users className="w-9 h-9 text-white" />
+            <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-white/20 flex items-center justify-center shrink-0">
+              <Users className="w-8 h-8 sm:w-9 sm:h-9 text-white" />
             </div>
           </div>
         </button>
+
+        {/* Board Games Section */}
+        <div className="flex items-center gap-2 px-1 pt-1">
+          <span className="h-[1px] flex-1 bg-amber-300/20" />
+          <span className="text-[11px] font-black text-amber-200/80">ألعاب اللوحة</span>
+          <span className="h-[1px] flex-1 bg-amber-300/20" />
+        </div>
+
+        {/* Board Games: Snakes & Ladders + Ludo side-by-side */}
+        <div className="grid grid-cols-2 gap-3">
+          {/* Snakes & Ladders Mode Card */}
+          <button
+            type="button"
+            onClick={onOpenSnakes}
+            className="group relative w-full rounded-3xl p-3.5 text-right border border-amber-300/45 transition duration-200 active:scale-[0.98] overflow-hidden shadow-[0_14px_34px_-12px_rgba(245,158,11,0.35)] flex flex-col justify-between min-h-[132px]"
+            style={{
+              background: 'linear-gradient(145deg, #163C32 0%, #0B1F1A 65%, #1F180D 100%)',
+            }}
+          >
+            <div className="flex items-start justify-between gap-2 w-full">
+              <div
+                className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border border-amber-200/50 shadow-md"
+                style={{
+                  background: 'linear-gradient(145deg, #f7ead0 0%, #d4b98d 100%)',
+                }}
+              >
+                <div className="grid grid-cols-3 grid-rows-3 gap-0.5 w-6 h-6">
+                  {[1, 0, 1, 1, 0, 1, 1, 0, 1].map((dot, idx) => (
+                    <span
+                      key={idx}
+                      className={`rounded-full ${dot ? 'bg-stone-900' : 'bg-transparent'}`}
+                    />
+                  ))}
+                </div>
+              </div>
+              <span className="text-[10px] font-bold bg-black/35 border border-amber-300/25 px-2 py-0.5 rounded-full text-amber-100 tabular-nums shrink-0">
+                1-4
+              </span>
+            </div>
+            <div className="mt-2.5">
+              <h2 className="text-base font-black text-amber-50 leading-tight mb-0.5">السلم والتعبان</h2>
+              <p className="text-[10px] text-emerald-100/75 font-medium leading-snug mb-1.5">
+                AI • محلي • أونلاين
+              </p>
+              <span className="inline-flex items-center gap-1 text-xs font-extrabold text-amber-300">
+                العب
+                <ArrowLeft className="w-3.5 h-3.5 transition-transform group-hover:-translate-x-1" />
+              </span>
+            </div>
+          </button>
+
+          {/* Ludo Mode Card */}
+          <button
+            type="button"
+            onClick={onOpenLudo}
+            className="group relative w-full rounded-3xl p-3.5 text-right border border-amber-300/45 transition duration-200 active:scale-[0.98] overflow-hidden shadow-[0_14px_34px_-12px_rgba(245,158,11,0.35)] flex flex-col justify-between min-h-[132px]"
+            style={{
+              background: 'linear-gradient(145deg, #2C1D12 0%, #17120E 65%, #122923 100%)',
+            }}
+          >
+            <div className="flex items-start justify-between gap-2 w-full">
+              <div className="w-10 h-10 rounded-xl grid grid-cols-2 grid-rows-2 gap-0.5 p-1 shrink-0 border border-amber-200/50 bg-[#f6ecd6] shadow-md">
+                <span className="rounded-[4px] bg-[#2563EB]" />
+                <span className="rounded-[4px] bg-[#DC2626]" />
+                <span className="rounded-[4px] bg-[#D97706]" />
+                <span className="rounded-[4px] bg-[#16A34A]" />
+              </div>
+              <span className="text-[10px] font-black text-amber-950 bg-amber-300 px-2 py-0.5 rounded-full shrink-0">
+                جديد
+              </span>
+            </div>
+            <div className="mt-2.5">
+              <h2 className="text-base font-black text-amber-50 leading-tight mb-0.5">لودو</h2>
+              <p className="text-[10px] text-amber-100/75 font-medium leading-snug mb-1.5">
+                AI • محلي • أونلاين
+              </p>
+              <span className="inline-flex items-center gap-1 text-xs font-extrabold text-amber-300">
+                العب
+                <ArrowLeft className="w-3.5 h-3.5 transition-transform group-hover:-translate-x-1" />
+              </span>
+            </div>
+          </button>
+        </div>
       </div>
 
       {/* Bottom Friends Button matching attached screenshot */}

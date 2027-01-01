@@ -9,6 +9,9 @@
         "displayName": { "type": "string", "minLength": 1, "maxLength": 50 },
         "playerCode": { "type": "string", "minLength": 8, "maxLength": 10, "pattern": "^#[A-Z]{2}-[0-9]{5}$" },
         "photoUrl": { "type": "string", "maxLength": 500 },
+        "coverUrl": { "type": "string", "maxLength": 500, "pattern": "^(/api/profile-cover/media/[a-zA-Z0-9_\\-]+\\.(jpg|png|webp|mp4|webm|mov)|https://res\\.cloudinary\\.com/.*|)$" },
+        "coverType": { "type": "string", "enum": ["image", "video", ""] },
+        "coverPublicId": { "type": "string", "maxLength": 200 },
         "avatarColor": { "type": "string", "maxLength": 20 },
         "gender": { "type": "string", "enum": ["male", "female"] },
         "bio": { "type": "string", "maxLength": 220 },
@@ -54,6 +57,8 @@
         "playerCode": { "type": "string", "pattern": "^#[A-Z]{2}-[0-9]{5}$" },
         "avatarColor": { "type": "string", "maxLength": 20 },
         "photoUrl": { "type": "string", "maxLength": 40000 },
+        "coverUrl": { "type": "string", "maxLength": 500, "pattern": "^(/api/profile-cover/media/[a-zA-Z0-9_\\-]+\\.(jpg|png|webp|mp4|webm|mov)|https://res\\.cloudinary\\.com/.*|)$" },
+        "coverType": { "type": "string", "enum": ["image", "video", ""] },
         "gender": { "type": "string", "enum": ["male", "female"] },
         "bio": { "type": "string", "maxLength": 220 },
         "reputationBadge": { "type": "boolean" },
@@ -149,6 +154,19 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["userUid", "userName", "moderationStatus", "message", "status", "createdAt"]
+    },
+    "InviteCooldown": {
+      "title": "InviteCooldown",
+      "description": "5-minute per-sender invite/request cooldown set by the recipient.",
+      "type": "object",
+      "properties": {
+        "toUid": { "type": "string", "maxLength": 128 },
+        "fromUid": { "type": "string", "maxLength": 128 },
+        "fromName": { "type": "string", "maxLength": 50 },
+        "expiresAtMs": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["toUid", "fromUid", "expiresAtMs", "updatedAt"]
     }
   },
   "firestore": {
@@ -195,6 +213,10 @@
     "/appeals/{appealId}": {
       "schema": { "$ref": "Appeal" },
       "description": "Moderation appeals."
+    },
+    "/invite_cooldowns/{cooldownId}": {
+      "schema": { "$ref": "InviteCooldown" },
+      "description": "5-minute per-sender snooze cooldowns."
     }
   }
 }
