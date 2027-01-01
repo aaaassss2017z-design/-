@@ -1,0 +1,51 @@
+name: Sign APK
+
+on:
+  workflow_dispatch:
+
+jobs:
+  sign:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Locate Android SDK build-tools
+        run: |
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)
+          ZIPALIGN=$(find "$ANDROID_HOME/build-tools" -name zipalign | sort -V | tail -n 1)
+          echo "APKSIGNER=$APKSIGNER" >> $GITHUB_ENV
+          echo "ZIPALIGN=$ZIPALIGN" >> $GITHUB_ENV
+
+      - name: Find APK
+        id: find_apk
+        run: |
+          APK_PATH=$(find . -maxdepth 3 -name "*.apk" | head -n 1)
+          echo "apk=$APK_PATH" >> $GITHUB_OUTPUT
+          echo "Found APK: $APK_PATH"
+
+      - name: Generate temporary keystore & sign
+        if: steps.find_apk.outputs.apk != ''
+        run: |
+          keytool -genkeypair -v -keystore release.keystore \
+            -alias gamekey -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass android123 -keypass android123 \
+            -dname "CN=MafishHoroob, OU=Dev, O=Game, L=Cairo, S=Giza, C=EG"
+
+          "$ZIPALIGN" -p -f 4 "${{ steps.find_apk.outputs.apk }}" aligned.apk
+          "$APKSIGNER" sign --ks release.keystore \
+            --ks-pass pass:android123 --key-pass pass:android123 \
+            --out mafish-horoob-signed.apk aligned.apk
+
+      - name: Upload signed APK
+        if: steps.find_apk.outputs.apk != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: mafish-horoob-signed-apk
+          path: mafish-horoob-signed.apk
