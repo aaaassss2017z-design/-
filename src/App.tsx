@@ -56,6 +56,7 @@ import {
   findPlayerByCode,
   findRoomByCode,
   joinOnlineRoom,
+  kickOnlineRoomPlayer,
   leaveOnlineRoom,
   loadAdminQueue,
   postRoomMessage,
@@ -619,18 +620,63 @@ function MainApp() {
     };
   }, [profile?.uid, profile?.playerCode]);
 
+  // Track rooms where the current user was confirmed as a member (to distinguish kick vs initial join)
+  const confirmedMemberRoomRef = React.useRef<string | null>(null);
+  const voluntaryLeaveRef = React.useRef<string | null>(null);
+
+  const handleKickedFromOnlineRoom = React.useCallback(() => {
+    setActiveRoomId(null);
+    setRoom(null);
+    setRoomPlayers([]);
+    setRoomMessages([]);
+    confirmedMemberRoomRef.current = null;
+    setScreen('home');
+    showToast('تم إزالتك من الغرفة بواسطة المضيف.', 'warning');
+  }, [showToast]);
+
   // Subscribe to active online room
   React.useEffect(() => {
     if (!activeRoomId || !uid) return;
-    const unsubRoom = subscribeRoom(activeRoomId, setRoom);
-    const unsubPlayers = subscribeRoomPlayers(activeRoomId, setRoomPlayers);
-    const unsubMsgs = subscribeRoomMessages(activeRoomId, setRoomMessages);
+    let alive = true;
+    const onLost = () => {
+      if (!alive) return;
+      if (voluntaryLeaveRef.current === activeRoomId) return;
+      if (confirmedMemberRoomRef.current === activeRoomId) {
+        handleKickedFromOnlineRoom();
+      }
+    };
+    const unsubRoom = subscribeRoom(activeRoomId, (nextRoom) => {
+      if (!alive) return;
+      setRoom(nextRoom);
+      if (nextRoom && (nextRoom.playerUids || []).includes(uid)) {
+        confirmedMemberRoomRef.current = activeRoomId;
+      } else if (
+        confirmedMemberRoomRef.current === activeRoomId &&
+        voluntaryLeaveRef.current !== activeRoomId
+      ) {
+        handleKickedFromOnlineRoom();
+      }
+    }, onLost);
+    const unsubPlayers = subscribeRoomPlayers(activeRoomId, setRoomPlayers, onLost);
+    const unsubMsgs = subscribeRoomMessages(activeRoomId, setRoomMessages, onLost);
     return () => {
+      alive = false;
       unsubRoom();
       unsubPlayers();
       unsubMsgs();
     };
-  }, [activeRoomId, uid]);
+  }, [activeRoomId, uid, handleKickedFromOnlineRoom]);
+
+  // Auto-transition Truth & Dare Online lobby -> game & chat -> video for ALL players in the room
+  React.useEffect(() => {
+    if (!activeRoomId || !room || !uid) return;
+    if (!(room.playerUids || []).includes(uid)) return;
+    if (screen === 'room_lobby' && room.status === 'playing') {
+      setScreen(room.mode === 'video' ? 'online_video' : 'online_chat');
+    } else if (screen === 'online_chat' && room.status === 'playing' && room.mode === 'video') {
+      setScreen('online_video');
+    }
+  }, [activeRoomId, room?.status, room?.mode, room?.playerUids, uid, screen]);
 
   // Subscribe to Server-Authoritative Snakes Online Room via SSE + 5s Heartbeat
   const snakesRoomId = snakesRoom?.roomId;
@@ -666,17 +712,22 @@ function MainApp() {
     };
   }, [snakesRoomId, uid, snakesMode]);
 
-  // Auto-transition Snakes Online lobby -> game (with CameraWarningModal) & game -> winner
+  // Auto-transition Snakes Online lobby -> game & game -> winner (and handle kicked)
   React.useEffect(() => {
     if (snakesMode !== 'online' || !snakesRoom) return;
+    if (uid && (snakesRoom.kickedUids || []).includes(uid)) {
+      setSnakesRoom(null);
+      setScreen('home');
+      showToast('تم إزالتك من الغرفة بواسطة المضيف.', 'warning');
+      return;
+    }
     if (screen === 'snakes_online_lobby' && snakesRoom.status === 'playing') {
-      setPendingCameraAction(() => () => setScreen('snakes_game'));
-      setCameraWarningOpen(true);
+      setScreen('snakes_game');
     } else if (screen === 'snakes_game' && snakesRoom.status === 'finished') {
       const t = window.setTimeout(() => setScreen('snakes_winner'), 1400);
       return () => window.clearTimeout(t);
     }
-  }, [snakesMode, snakesRoom?.status, screen]);
+  }, [snakesMode, snakesRoom?.status, snakesRoom?.kickedUids, uid, screen, showToast]);
 
   // Snakes Local/AI deterministic dice roll handler
   const handleLocalSnakesRoll = React.useCallback(() => {
@@ -796,17 +847,22 @@ function MainApp() {
     };
   }, [ludoRoomId, uid, ludoMode]);
 
-  // Auto-transition Ludo Online lobby -> game (with CameraWarningModal) & game -> winner
+  // Auto-transition Ludo Online lobby -> game & game -> winner (and handle kicked)
   React.useEffect(() => {
     if (ludoMode !== 'online' || !ludoRoom) return;
+    if (uid && (ludoRoom.kickedUids || []).includes(uid)) {
+      setLudoRoom(null);
+      setScreen('home');
+      showToast('تم إزالتك من الغرفة بواسطة المضيف.', 'warning');
+      return;
+    }
     if (screen === 'ludo_online_lobby' && ludoRoom.status === 'playing') {
-      setPendingCameraAction(() => () => setScreen('ludo_game'));
-      setCameraWarningOpen(true);
+      setScreen('ludo_game');
     } else if (screen === 'ludo_game' && ludoRoom.status === 'finished') {
       const t = window.setTimeout(() => setScreen('ludo_winner'), 1400);
       return () => window.clearTimeout(t);
     }
-  }, [ludoMode, ludoRoom?.status, screen]);
+  }, [ludoMode, ludoRoom?.status, ludoRoom?.kickedUids, uid, screen, showToast]);
 
   // Ludo Local/AI move & roll helpers
   const executeLocalLudoMove = React.useCallback((pieceIndex: number) => {
@@ -1034,8 +1090,40 @@ function MainApp() {
       playSfx('tap', muted, vibrationEnabled);
       await signInWithPopup(auth, googleProvider);
       showToast('تم تسجيل الدخول بجوجل بنجاح!', 'success');
-    } catch {
-      showToast('تم إلغاء تسجيل الدخول أو تعذر الفتح.', 'warning');
+    } catch (err) {
+      const code = (err as { code?: string })?.code || '';
+      const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
+      const isWebView =
+        /; wv\)/i.test(ua) ||
+        /\bwv\b/i.test(ua) ||
+        window.location.protocol === 'file:' ||
+        window.location.protocol === 'capacitor:';
+
+      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        showToast('تم إلغاء تسجيل الدخول.', 'warning');
+      } else if (code === 'auth/unauthorized-domain') {
+        showToast(
+          `الدومين (${window.location.hostname || 'غير معروف'}) مش مسموح في Firebase Authentication. ضيفه في Authorized domains.`,
+          'error',
+        );
+      } else if (code === 'auth/network-request-failed') {
+        showToast('مشكلة في الاتصال بالإنترنت — اتأكد من النت وحاول تاني.', 'error');
+      } else if (
+        isWebView ||
+        code === 'auth/popup-blocked' ||
+        code === 'auth/operation-not-supported-in-this-environment' ||
+        code === 'auth/web-storage-unsupported'
+      ) {
+        showToast(
+          'جوجل بيمنع تسجيل الدخول جوه تطبيق APK (WebView) أو النوافذ المنبثقة. افتح اللعبة من متصفح Chrome أو حوّلها بـ TWA / PWABuilder.',
+          'error',
+        );
+      } else {
+        showToast(
+          code ? `تعذر تسجيل الدخول (${code}).` : 'تعذر فتح تسجيل الدخول بجوجل.',
+          'error',
+        );
+      }
     }
   };
 
@@ -1063,10 +1151,7 @@ function MainApp() {
     }
   }, [isAdult18, difficulty]);
 
-  const requestCameraWithWarning = React.useCallback((action: () => void) => {
-    setPendingCameraAction(() => action);
-    setCameraWarningOpen(true);
-  }, []);
+
 
   const openViewProfile = React.useCallback((target: ViewedProfileData, returnTo: ScreenId) => {
     setViewedProfile(target);
@@ -1414,10 +1499,18 @@ function MainApp() {
     }
     try {
       await joinOnlineRoom(found.roomId, profile);
+      voluntaryLeaveRef.current = null;
+      confirmedMemberRoomRef.current = found.roomId;
       setActiveRoomId(found.roomId);
       setDifficulty(found.level);
       setMode('online');
-      setScreen('room_lobby');
+      setScreen(
+        found.status === 'playing'
+          ? found.mode === 'video'
+            ? 'online_video'
+            : 'online_chat'
+          : 'room_lobby',
+      );
       showToast(`دخلت غرفة ${found.hostName}!`, 'success');
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'تعذر الدخول للغرفة.', 'error');
@@ -1436,6 +1529,8 @@ function MainApp() {
     }
     try {
       const roomId = await createOnlineRoom(profile, difficulty, playType);
+      voluntaryLeaveRef.current = null;
+      confirmedMemberRoomRef.current = roomId;
       setActiveRoomId(roomId);
       setMode('online');
       setScreen('room_lobby');
@@ -1484,6 +1579,8 @@ function MainApp() {
       }
       if (accept && profile) {
         await joinOnlineRoom(inv.roomId, profile);
+        voluntaryLeaveRef.current = null;
+        confirmedMemberRoomRef.current = inv.roomId;
         setActiveRoomId(inv.roomId);
         setMode('online');
         setScreen('room_lobby');
@@ -1701,24 +1798,14 @@ function MainApp() {
       showToast('الحد الأقصى في الأونلاين 4 لاعبين فقط.', 'warning');
       return;
     }
-    const startNow = async () => {
-      const firstTurn = roomPlayers[0]?.uid || profile.uid;
-      playSfx('next', muted, vibrationEnabled);
-      await drawOnlineCard(room, 'truth', firstTurn);
-      if (room.mode === 'video') {
-        setScreen('online_video');
-      } else {
-        setScreen('online_chat');
-      }
-    };
-
+    const firstTurn = roomPlayers[0]?.uid || profile.uid;
+    playSfx('next', muted, vibrationEnabled);
+    await drawOnlineCard(room, 'truth', firstTurn);
     if (room.mode === 'video') {
-      requestCameraWithWarning(() => {
-        void startNow();
-      });
-      return;
+      setScreen('online_video');
+    } else {
+      setScreen('online_chat');
     }
-    await startNow();
   };
 
   const handleSendRoomChat = async (text: string) => {
@@ -2222,8 +2309,10 @@ function MainApp() {
 
   const handleLeaveOnlineRoom = async () => {
     if (activeRoomId && uid) {
+      voluntaryLeaveRef.current = activeRoomId;
       await leaveOnlineRoom(activeRoomId, uid);
     }
+    confirmedMemberRoomRef.current = null;
     setActiveRoomId(null);
     setRoom(null);
     setRoomPlayers([]);
@@ -2689,6 +2778,11 @@ function MainApp() {
                   showToast(err instanceof Error ? err.message : 'تعذر إرسال طلب الصداقة.', 'warning');
                 }
               }}
+              onRemoveFriend={async () => {
+                if (!profile) return;
+                await removeFriend(profile.uid, viewedProfile.uid);
+                showToast(`تم حذف ${viewedProfile.displayName} من الأصدقاء.`, 'info');
+              }}
               onInviteToPlay={async () => {
                 const friend = friends.find((f) => f.uid === viewedProfile.uid);
                 if (friend?.presenceStatus === 'busy' || viewedProfile.presenceStatus === 'busy') {
@@ -2739,6 +2833,8 @@ function MainApp() {
                 let rId = activeRoomId;
                 if (!rId) {
                   rId = await createOnlineRoom(profile, difficulty, 'chat');
+                  voluntaryLeaveRef.current = null;
+                  confirmedMemberRoomRef.current = rId;
                   setActiveRoomId(rId);
                 }
                 try {
@@ -2876,6 +2972,18 @@ function MainApp() {
                 await updateRoomState(room.roomId, { adultConsentUids: Array.from(list) });
               }}
               onStartRoomGame={handleStartRoomGame}
+              onKickPlayer={async (targetUid, targetName) => {
+                if (!room || !profile || room.hostUid !== profile.uid) return;
+                try {
+                  const remaining = roomPlayers.filter((p) => p.uid !== targetUid);
+                  const nextTurn =
+                    room.currentTurnUid === targetUid ? remaining[0]?.uid || profile.uid : undefined;
+                  await kickOnlineRoomPlayer(room.roomId, targetUid, nextTurn);
+                  showToast(`تم إزالة ${targetName} من الغرفة.`, 'info');
+                } catch (err) {
+                  showToast(err instanceof Error ? err.message : 'تعذر إزالة اللاعب.', 'error');
+                }
+              }}
               onLeaveRoom={() =>
                 requestLeave('هتطلع من غرفة اللعب الحالية؟', () => {
                   handleLeaveOnlineRoom();
@@ -2901,10 +3009,8 @@ function MainApp() {
               onSkip={handleOnlineSkip}
               onDareDone={handleOnlineDareDone}
               onSwitchToVideo={() => {
-                requestCameraWithWarning(() => {
-                  updateRoomState(room.roomId, { mode: 'video' }).catch(() => {});
-                  setScreen('online_video');
-                });
+                updateRoomState(room.roomId, { mode: 'video' }).catch(() => {});
+                setScreen('online_video');
               }}
               onOpenReport={() => handleOpenReportFrom('online_chat')}
               onQuit={() =>
@@ -3024,6 +3130,26 @@ function MainApp() {
                 }
               }}
               onOpenFriends={() => openFriendsFrom('snakes_online_lobby')}
+              onKickPlayer={async (targetUid, targetName) => {
+                if (!snakesRoom || !profile || snakesRoom.hostUid !== profile.uid) return;
+                try {
+                  const res = await fetch('/api/snakes/kick', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                      roomId: snakesRoom.roomId,
+                      uid: profile.uid,
+                      targetUid,
+                    }),
+                  });
+                  const data = await res.json();
+                  if (!res.ok) throw new Error(data.error || 'تعذر إزالة اللاعب.');
+                  if (data.room) setSnakesRoom(data.room as SnakesRoomState);
+                  showToast(`تم إزالة ${targetName} من الغرفة.`, 'info');
+                } catch (err) {
+                  showToast(err instanceof Error ? err.message : 'تعذر إزالة اللاعب.', 'error');
+                }
+              }}
               onStartGame={handleStartSnakesOnline}
               onLeave={() =>
                 requestLeave('هتطلع من غرفة السلم والتعبان؟', () => {
@@ -3235,6 +3361,26 @@ function MainApp() {
                 }
               }}
               onOpenFriends={() => openFriendsFrom('ludo_online_lobby')}
+              onKickPlayer={async (targetUid, targetName) => {
+                if (!ludoRoom || !profile || ludoRoom.hostUid !== profile.uid) return;
+                try {
+                  const res = await fetch('/api/ludo/kick', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                      roomId: ludoRoom.roomId,
+                      uid: profile.uid,
+                      targetUid,
+                    }),
+                  });
+                  const data = await res.json();
+                  if (!res.ok) throw new Error(data.error || 'تعذر إزالة اللاعب.');
+                  if (data.room) setLudoRoom(data.room as LudoRoomState);
+                  showToast(`تم إزالة ${targetName} من الغرفة.`, 'info');
+                } catch (err) {
+                  showToast(err instanceof Error ? err.message : 'تعذر إزالة اللاعب.', 'error');
+                }
+              }}
               onStartGame={handleStartLudoOnline}
               onLeave={() =>
                 requestLeave('هتطلع من غرفة اللودو؟', () => {

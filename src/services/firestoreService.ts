@@ -644,11 +644,14 @@ export async function joinOnlineRoom(roomId: string, user: UserProfile) {
   const roomRef = doc(db, 'rooms', roomId);
   try {
     const roomSnap = await getDoc(roomRef);
+    let roomMode: OnlinePlayType = 'chat';
     if (roomSnap.exists()) {
-      const existingUids = (roomSnap.data().playerUids as string[]) || [];
+      const data = roomSnap.data();
+      const existingUids = (data.playerUids as string[]) || [];
       if (!existingUids.includes(user.uid) && existingUids.length >= 4) {
         throw new Error('الغرفة مكتملة (الحد الأقصى 4 لاعبين).');
       }
+      if (data.mode === 'video') roomMode = 'video';
     }
     await updateDoc(roomRef, {
       playerUids: arrayUnion(user.uid),
@@ -671,7 +674,7 @@ export async function joinOnlineRoom(roomId: string, user: UserProfile) {
       skipUsed: false,
       adultConsent: false,
       dareConfirmedBy: [],
-      cameraEnabled: false,
+      cameraEnabled: roomMode === 'video',
       micEnabled: true,
     });
   } catch (err) {
@@ -722,28 +725,52 @@ export async function respondGameInvite(inviteId: string, accept: boolean) {
   }
 }
 
-export function subscribeRoom(roomId: string, cb: (room: OnlineRoom | null) => void) {
+export function subscribeRoom(
+  roomId: string,
+  cb: (room: OnlineRoom | null) => void,
+  onAccessLost?: () => void,
+) {
   return onSnapshot(
     doc(db, 'rooms', roomId),
     (snap) => {
       cb(snap.exists() ? (snap.data() as OnlineRoom) : null);
     },
-    (err) => handleFirestoreError(err, OperationType.GET, `rooms/${roomId}`),
+    (err) => {
+      if ((err as { code?: string })?.code === 'permission-denied' && onAccessLost) {
+        onAccessLost();
+        return;
+      }
+      handleFirestoreError(err, OperationType.GET, `rooms/${roomId}`);
+    },
   );
 }
 
-export function subscribeRoomPlayers(roomId: string, cb: (players: RoomPlayer[]) => void) {
+export function subscribeRoomPlayers(
+  roomId: string,
+  cb: (players: RoomPlayer[]) => void,
+  onAccessLost?: () => void,
+) {
   const q = query(collection(db, 'rooms', roomId, 'players'), limit(4));
   return onSnapshot(
     q,
     (snap) => {
       cb(snap.docs.map((d) => d.data() as RoomPlayer));
     },
-    (err) => handleFirestoreError(err, OperationType.LIST, `rooms/${roomId}/players`),
+    (err) => {
+      if ((err as { code?: string })?.code === 'permission-denied' && onAccessLost) {
+        onAccessLost();
+        return;
+      }
+      handleFirestoreError(err, OperationType.LIST, `rooms/${roomId}/players`);
+    },
   );
 }
 
-export function subscribeRoomMessages(roomId: string, cb: (messages: RoomMessage[]) => void) {
+export function subscribeRoomMessages(
+  roomId: string,
+  cb: (messages: RoomMessage[]) => void,
+  onAccessLost?: () => void,
+) {
   const q = query(
     collection(db, 'rooms', roomId, 'messages'),
     orderBy('createdAt', 'asc'),
@@ -754,7 +781,13 @@ export function subscribeRoomMessages(roomId: string, cb: (messages: RoomMessage
     (snap) => {
       cb(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<RoomMessage, 'id'>) })));
     },
-    (err) => handleFirestoreError(err, OperationType.LIST, `rooms/${roomId}/messages`),
+    (err) => {
+      if ((err as { code?: string })?.code === 'permission-denied' && onAccessLost) {
+        onAccessLost();
+        return;
+      }
+      handleFirestoreError(err, OperationType.LIST, `rooms/${roomId}/messages`);
+    },
   );
 }
 
@@ -802,12 +835,30 @@ export async function updateRoomPlayer(roomId: string, playerUid: string, patch:
 
 export async function leaveOnlineRoom(roomId: string, uid: string) {
   try {
+    await deleteDoc(doc(db, 'rooms', roomId, 'players', uid)).catch(() => {});
     await updateDoc(doc(db, 'rooms', roomId), {
       playerUids: arrayRemove(uid),
       updatedAt: serverTimestamp(),
     });
   } catch {
     // Non-fatal leave
+  }
+}
+
+export async function kickOnlineRoomPlayer(
+  roomId: string,
+  targetUid: string,
+  nextTurnUid?: string,
+) {
+  try {
+    await deleteDoc(doc(db, 'rooms', roomId, 'players', targetUid));
+    await updateDoc(doc(db, 'rooms', roomId), {
+      playerUids: arrayRemove(targetUid),
+      ...(nextTurnUid ? { currentTurnUid: nextTurnUid } : {}),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `rooms/${roomId}`);
   }
 }
 

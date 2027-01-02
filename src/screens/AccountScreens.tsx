@@ -301,6 +301,7 @@ export function ViewProfileScreen({
   player,
   isFriend,
   onAddFriend,
+  onRemoveFriend,
   onInviteToPlay,
   onReport,
   onReportCover,
@@ -311,6 +312,7 @@ export function ViewProfileScreen({
   player: ViewedProfileData;
   isFriend: boolean;
   onAddFriend: () => Promise<void>;
+  onRemoveFriend?: () => Promise<void>;
   onInviteToPlay: () => Promise<void>;
   onReport: () => void;
   onReportCover?: () => void;
@@ -319,6 +321,7 @@ export function ViewProfileScreen({
   onOpenSettings: () => void;
 }) {
   const [busy, setBusy] = React.useState(false);
+  const [confirmRemove, setConfirmRemove] = React.useState(false);
 
   return (
     <div className="flex flex-col min-h-full">
@@ -380,21 +383,61 @@ export function ViewProfileScreen({
         </div>
 
         <div className="mt-auto space-y-3">
-          <button
-            type="button"
-            disabled={isFriend || busy}
-            onClick={async () => {
-              setBusy(true);
-              try {
-                await onAddFriend();
-              } finally {
-                setBusy(false);
-              }
-            }}
-            className="w-full h-14 rounded-full btn-gradient-primary font-extrabold text-base text-white transition active:scale-[0.98] disabled:opacity-55"
-          >
-            {isFriend ? 'أصحاب بالفعل ✓' : 'إضافة صديق'}
-          </button>
+          {isFriend && onRemoveFriend ? (
+            confirmRemove ? (
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={async () => {
+                    setBusy(true);
+                    try {
+                      await onRemoveFriend();
+                      setConfirmRemove(false);
+                    } finally {
+                      setBusy(false);
+                    }
+                  }}
+                  className="h-14 rounded-full bg-rose-600 hover:bg-rose-500 font-extrabold text-base text-white transition active:scale-[0.98] disabled:opacity-55"
+                >
+                  تأكيد الإزالة
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => setConfirmRemove(false)}
+                  className="h-14 rounded-full card-glass border border-white/15 font-extrabold text-base text-white/85 hover:text-white transition active:scale-[0.98]"
+                >
+                  إلغاء
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setConfirmRemove(true)}
+                className="w-full h-14 rounded-full bg-rose-500/18 border border-rose-400/45 hover:bg-rose-500/28 font-extrabold text-base text-rose-200 transition active:scale-[0.98] disabled:opacity-55"
+              >
+                إزالة من الأصدقاء
+              </button>
+            )
+          ) : (
+            <button
+              type="button"
+              disabled={isFriend || busy}
+              onClick={async () => {
+                setBusy(true);
+                try {
+                  await onAddFriend();
+                } finally {
+                  setBusy(false);
+                }
+              }}
+              className="w-full h-14 rounded-full btn-gradient-primary font-extrabold text-base text-white transition active:scale-[0.98] disabled:opacity-55"
+            >
+              {isFriend ? 'أصحاب بالفعل ✓' : 'إضافة صديق'}
+            </button>
+          )}
 
           <button
             type="button"

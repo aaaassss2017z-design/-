@@ -10,6 +10,7 @@ import {
   Camera,
   Clock,
   Gamepad2,
+  UserMinus,
 } from 'lucide-react';
 import {
   AVATAR_COLORS,
@@ -700,8 +701,8 @@ export function FriendsScreen({
     return rank(a) - rank(b);
   });
 
-  // Preserve unused prop callbacks safely for TypeScript while keeping layout ultra-clean
-  void onRemoveFriend;
+  const [confirmRemoveUid, setConfirmRemoveUid] = React.useState<string | null>(null);
+  const [removingUid, setRemovingUid] = React.useState<string | null>(null);
   void onBlockFriend;
 
   return (
@@ -1052,7 +1053,7 @@ export function FriendsScreen({
                         )}
 
                         {/* Only online (not busy, not offline) friends can be invited */}
-                        {status === 'online' && (
+                        {status === 'online' && confirmRemoveUid !== f.uid && (
                           <button
                             type="button"
                             onClick={() =>
@@ -1063,6 +1064,44 @@ export function FriendsScreen({
                             className="h-9 px-3.5 rounded-full btn-gradient-primary text-xs font-extrabold text-white shrink-0 active:scale-95 transition"
                           >
                             {onInviteToActiveRoom ? 'ادعُه للغرفة' : 'ادعُه'}
+                          </button>
+                        )}
+
+                        {confirmRemoveUid === f.uid ? (
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              disabled={removingUid === f.uid}
+                              onClick={async () => {
+                                setRemovingUid(f.uid);
+                                try {
+                                  await onRemoveFriend(f.uid);
+                                  setConfirmRemoveUid(null);
+                                } finally {
+                                  setRemovingUid(null);
+                                }
+                              }}
+                              className="h-9 px-3 rounded-full bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-black transition active:scale-95 disabled:opacity-50"
+                            >
+                              {removingUid === f.uid ? '...' : 'ازاله'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmRemoveUid(null)}
+                              className="h-9 px-2.5 rounded-full bg-white/10 hover:bg-white/15 text-white/80 text-[11px] font-bold transition"
+                            >
+                              إلغاء
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmRemoveUid(f.uid)}
+                            aria-label={`إزالة ${f.displayName} من الأصدقاء`}
+                            title="إزالة من الأصدقاء"
+                            className="w-9 h-9 rounded-full bg-white/6 border border-white/12 text-white/65 hover:bg-rose-500/20 hover:border-rose-400/45 hover:text-rose-200 flex items-center justify-center transition active:scale-95 shrink-0"
+                          >
+                            <UserMinus className="w-4 h-4" />
                           </button>
                         )}
                       </div>

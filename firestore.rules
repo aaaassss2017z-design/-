@@ -503,7 +503,11 @@ service cloud.firestore {
               'cameraEnabled', 'micEnabled', 'displayName', 'photoUrl', 'coverUrl', 'coverType'
             ])) ||
             incoming().diff(existing()).affectedKeys().hasOnly(['dareConfirmedBy', 'score']));
-        allow delete: if isValidId(roomId) && isValidId(playerUid) && (isOwner(playerUid) || isAdmin());
+        allow delete: if isValidId(roomId) && isValidId(playerUid) && (
+          isOwner(playerUid) ||
+          isAdmin() ||
+          get(/databases/$(database)/documents/rooms/$(roomId)).data.hostUid == request.auth.uid
+        );
       }
 
       match /messages/{messageId} {

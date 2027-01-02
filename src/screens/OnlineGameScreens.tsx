@@ -41,6 +41,7 @@ export function RoomLobbyScreen({
   onToggleMode,
   onToggleAdultConsent,
   onStartRoomGame,
+  onKickPlayer,
   onLeaveRoom,
   onOpenSettings,
   onOpenFriends,
@@ -53,6 +54,7 @@ export function RoomLobbyScreen({
   onToggleMode: (mode: OnlinePlayType) => Promise<void>;
   onToggleAdultConsent: () => Promise<void>;
   onStartRoomGame: () => Promise<void>;
+  onKickPlayer?: (targetUid: string, targetName: string) => Promise<void>;
   onLeaveRoom: () => void | Promise<void>;
   onOpenSettings: () => void;
   onOpenFriends: () => void;
@@ -60,6 +62,8 @@ export function RoomLobbyScreen({
 }) {
   const [inviteCode, setInviteCode] = React.useState('');
   const [copiedCode, setCopiedCode] = React.useState(false);
+  const [selectedPlayerUid, setSelectedPlayerUid] = React.useState<string | null>(null);
+  const [kickingUid, setKickingUid] = React.useState<string | null>(null);
   const meta = LEVEL_META[room.level];
   const emptySlots = Math.max(0, 4 - players.length);
   const needsAdultConsent = room.level === 'very_embarrassing_18' || room.level === 'married_18';
@@ -145,11 +149,23 @@ export function RoomLobbyScreen({
         <div className="grid grid-cols-2 gap-3 mb-5">
           {players.map((p) => {
             const isMe = p.uid === myUid;
+            const isRoomHost = p.uid === room.hostUid;
+            const canKick = isHost && !isMe && Boolean(onKickPlayer);
             const canView = !isMe && Boolean(onViewPlayerProfile);
+            const isSelected = selectedPlayerUid === p.uid;
             return (
               <div
                 key={p.uid}
-                className="card-glass rounded-3xl p-4 flex flex-col items-center justify-center text-center aspect-square relative border border-white/10"
+                onClick={() => {
+                  if (canKick) {
+                    setSelectedPlayerUid((cur) => (cur === p.uid ? null : p.uid));
+                  } else if (canView) {
+                    onViewPlayerProfile?.(p);
+                  }
+                }}
+                className={`card-glass rounded-3xl p-4 flex flex-col items-center justify-center text-center aspect-square relative border transition ${
+                  canKick || canView ? 'cursor-pointer active:scale-[0.98]' : ''
+                } ${isSelected ? 'border-rose-400/70 bg-rose-950/25' : 'border-white/10'}`}
               >
                 <PlayerAvatar
                   name={p.displayName}
@@ -158,23 +174,65 @@ export function RoomLobbyScreen({
                   size="md"
                   coin={getReputationCoin(p)}
                   isOnline={true}
-                  onClick={canView ? () => onViewPlayerProfile?.(p) : undefined}
-                  className="mb-2.5"
+                  className="mb-2"
                 />
-                {canView ? (
-                  <button
-                    type="button"
-                    onClick={() => onViewPlayerProfile?.(p)}
-                    className="font-extrabold text-sm text-white hover:text-[#FF85B3] truncate max-w-full transition"
-                  >
-                    {p.displayName}
-                  </button>
+                <p className="font-extrabold text-sm text-white truncate max-w-full">
+                  {p.displayName}
+                </p>
+                {isRoomHost ? (
+                  <span className="mt-1 text-[11px] font-black text-amber-200 bg-amber-500/20 border border-amber-400/40 px-2.5 py-0.5 rounded-full">
+                    المضيف
+                  </span>
                 ) : (
-                  <p className="font-extrabold text-sm text-white truncate max-w-full">{p.displayName}</p>
+                  <span className="mt-1 text-[11px] font-bold text-emerald-300 bg-emerald-500/15 px-2.5 py-0.5 rounded-full">
+                    جاهز
+                  </span>
                 )}
-                <span className="mt-1.5 text-[11px] font-bold text-emerald-300 bg-emerald-500/15 px-2.5 py-0.5 rounded-full">
-                  جاهز
-                </span>
+
+                {isSelected && canKick && (
+                  <div
+                    className="absolute inset-0 rounded-3xl bg-[#160A2B]/92 backdrop-blur-sm flex flex-col items-center justify-center gap-2 p-3 z-10 border border-rose-400/60"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <p className="text-xs font-extrabold text-white truncate max-w-full">{p.displayName}</p>
+                    <button
+                      type="button"
+                      disabled={kickingUid === p.uid}
+                      onClick={async () => {
+                        if (!onKickPlayer) return;
+                        setKickingUid(p.uid);
+                        try {
+                          await onKickPlayer(p.uid, p.displayName);
+                          setSelectedPlayerUid(null);
+                        } finally {
+                          setKickingUid(null);
+                        }
+                      }}
+                      className="w-full h-9 rounded-full bg-rose-600 hover:bg-rose-500 text-white text-xs font-black transition active:scale-95 disabled:opacity-50"
+                    >
+                      {kickingUid === p.uid ? 'جاري الإزالة...' : 'ازاله'}
+                    </button>
+                    {canView && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedPlayerUid(null);
+                          onViewPlayerProfile?.(p);
+                        }}
+                        className="w-full h-8 rounded-full bg-white/10 hover:bg-white/15 text-white/90 text-[11px] font-bold transition"
+                      >
+                        عرض البروفايل
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setSelectedPlayerUid(null)}
+                      className="text-[11px] font-bold text-white/55 hover:text-white"
+                    >
+                      إلغاء
+                    </button>
+                  </div>
+                )}
               </div>
             );
           })}

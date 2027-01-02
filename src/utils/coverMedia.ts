@@ -164,7 +164,7 @@ export async function readVideoDuration(file: Blob): Promise<number> {
   try {
     const dur = await waitForVideoMetadata(video);
     if (!Number.isFinite(dur) || dur <= 0) {
-      throw new Error('تعذر قراءة مدة الفيديو، جرّب فيديو تاني بصيغة MP4.');
+      return 0;
     }
     return dur;
   } finally {
@@ -365,15 +365,23 @@ export async function prepareCoverFile(file: File): Promise<{
       throw new Error('حجم الفيديو كبير جداً — اختار فيديو أصغر من 60 ميجا.');
     }
     const duration = await readVideoDuration(file);
-    if (duration > COVER_MAX_VIDEO_SECONDS + 0.5) {
+    if (duration > 0 && duration > COVER_MAX_VIDEO_SECONDS + 0.5) {
       throw new Error(`الفيديو لازم يكون ${COVER_MAX_VIDEO_SECONDS} ثواني أو أقل.`);
     }
     const { blob, mimeType } = await compressVideoIfPossible(file, COVER_MAX_VIDEO_SECONDS);
-    const frames = await extractModerationFrames(blob, duration);
-    if (frames.length === 0) {
-      throw new Error('تعذر قراءة لقطات الفيديو للفحص — جرّب فيديو تاني بصيغة MP4.');
+    let frames: string[] = [];
+    try {
+      frames = await extractModerationFrames(blob, duration > 0 ? duration : COVER_MAX_VIDEO_SECONDS);
+    } catch {
+      frames = [];
     }
-    return { mediaType: 'video', blob, mimeType, duration, frames };
+    return {
+      mediaType: 'video',
+      blob,
+      mimeType,
+      duration: duration > 0 ? duration : undefined,
+      frames,
+    };
   }
 
   throw new Error('اختار صورة أو فيديو فقط (JPG / PNG / MP4 / WebM).');

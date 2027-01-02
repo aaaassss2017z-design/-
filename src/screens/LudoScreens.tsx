@@ -363,6 +363,7 @@ export function LudoOnlineLobbyScreen({
   myUid,
   onInviteByCode,
   onOpenFriends,
+  onKickPlayer,
   onStartGame,
   onLeave,
 }: {
@@ -370,11 +371,14 @@ export function LudoOnlineLobbyScreen({
   myUid: string;
   onInviteByCode: (code: string) => Promise<void>;
   onOpenFriends: () => void;
+  onKickPlayer?: (targetUid: string, targetName: string) => Promise<void>;
   onStartGame: () => void;
   onLeave: () => void;
 }) {
   const [inviteCode, setInviteCode] = React.useState('');
   const [copied, setCopied] = React.useState(false);
+  const [selectedUid, setSelectedUid] = React.useState<string | null>(null);
+  const [kickingUid, setKickingUid] = React.useState<string | null>(null);
   const activePlayers = room.players.filter((p) => !p.left);
   const emptySlots = Math.max(0, room.targetCount - activePlayers.length);
   const isHost = room.hostUid === myUid;
@@ -415,30 +419,79 @@ export function LudoOnlineLobbyScreen({
         </div>
 
         <div className="grid grid-cols-2 gap-3 mb-4">
-          {activePlayers.map((p) => (
-            <div
-              key={p.uid}
-              className="rounded-2xl bg-white/[0.06] border p-4 flex flex-col items-center justify-center text-center aspect-[1.08/1]"
-              style={{ borderColor: `${p.color}90` }}
-            >
-              <div className="p-0.5 rounded-full mb-2 shadow-lg" style={{ backgroundColor: p.color }}>
-                <PlayerAvatar
-                  name={p.name}
-                  color={p.color}
-                  photoUrl={p.photoUrl}
-                  size="md"
-                  coin={p.reputationCoin}
-                  isOnline={p.connected}
-                />
+          {activePlayers.map((p) => {
+            const isRoomHost = p.uid === room.hostUid;
+            const canKick = isHost && p.uid !== myUid && Boolean(onKickPlayer);
+            const isSelected = selectedUid === p.uid;
+            return (
+              <div
+                key={p.uid}
+                onClick={() => {
+                  if (canKick) setSelectedUid((cur) => (cur === p.uid ? null : p.uid));
+                }}
+                className={`rounded-2xl bg-white/[0.06] border p-4 flex flex-col items-center justify-center text-center aspect-[1.08/1] relative transition ${
+                  canKick ? 'cursor-pointer active:scale-[0.98]' : ''
+                }`}
+                style={{ borderColor: isSelected ? 'rgba(251, 113, 133, 0.85)' : `${p.color}90` }}
+              >
+                <div className="p-0.5 rounded-full mb-2 shadow-lg" style={{ backgroundColor: p.color }}>
+                  <PlayerAvatar
+                    name={p.name}
+                    color={p.color}
+                    photoUrl={p.photoUrl}
+                    size="md"
+                    coin={p.reputationCoin}
+                    isOnline={p.connected}
+                  />
+                </div>
+                <p className="text-sm font-black text-amber-50 truncate max-w-full">
+                  {p.uid === myUid ? `${p.name} (أنت)` : p.name}
+                </p>
+                {isRoomHost ? (
+                  <span className="mt-1 text-[10px] font-black text-amber-200 bg-amber-500/20 border border-amber-400/40 px-2.5 py-0.5 rounded-full">
+                    المضيف
+                  </span>
+                ) : (
+                  <span className="mt-1 text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-black/35 text-amber-100">
+                    بيت {LUDO_HOUSE_META[p.house].label}
+                  </span>
+                )}
+
+                {isSelected && canKick && (
+                  <div
+                    className="absolute inset-0 rounded-2xl bg-[#0d1f1b]/95 backdrop-blur-sm flex flex-col items-center justify-center gap-2 p-3 z-10 border border-rose-400/60"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <p className="text-xs font-black text-amber-50 truncate max-w-full">{p.name}</p>
+                    <button
+                      type="button"
+                      disabled={kickingUid === p.uid}
+                      onClick={async () => {
+                        if (!onKickPlayer) return;
+                        setKickingUid(p.uid);
+                        try {
+                          await onKickPlayer(p.uid, p.name);
+                          setSelectedUid(null);
+                        } finally {
+                          setKickingUid(null);
+                        }
+                      }}
+                      className="w-full h-9 rounded-full bg-rose-600 hover:bg-rose-500 text-white text-xs font-black active:scale-95 disabled:opacity-50"
+                    >
+                      {kickingUid === p.uid ? 'جاري الإزالة...' : 'ازاله'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedUid(null)}
+                      className="text-[11px] font-bold text-white/60 hover:text-white"
+                    >
+                      إلغاء
+                    </button>
+                  </div>
+                )}
               </div>
-              <p className="text-sm font-black text-amber-50 truncate max-w-full">
-                {p.uid === myUid ? `${p.name} (أنت)` : p.name}
-              </p>
-              <span className="mt-1 text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-black/35 text-amber-100">
-                بيت {LUDO_HOUSE_META[p.house].label}
-              </span>
-            </div>
-          ))}
+            );
+          })}
 
           {Array.from({ length: emptySlots }).map((_, idx) => (
             <button

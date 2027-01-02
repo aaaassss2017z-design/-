@@ -84,6 +84,7 @@ export interface LudoRoomState {
   turnDeadline: number;
   winnerUid: string | null;
   winReason: 'finished_all' | 'last_remaining' | null;
+  kickedUids?: string[];
   updatedAt: number;
 }
 
@@ -138,6 +139,7 @@ export interface SnakesRoomState {
   moveSeq: number;
   winnerUid: string | null;
   winReason: 'reached_100' | 'last_remaining' | null;
+  kickedUids?: string[];
   updatedAt: number;
 }
 
